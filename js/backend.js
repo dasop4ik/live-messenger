@@ -478,8 +478,20 @@ window.liveBackend = (function () {
     });
     if (missing.length) {
       const { data: inserted, error } = await client.from('contacts').insert(missing).select();
-      if (error) console.warn('contacts auto-create', error);
-      else rows = rows.concat(inserted || []);
+      if (error) {
+        // Параллельные realtime-события могут одновременно создать один и тот
+        // же контакт. При конфликте перечитываем адресную книгу, иначе контакт
+        // потеряется до следующей перезагрузки/события.
+        if (error.code === '23505' || error.status === 409) {
+          const { data: refreshed } = await client
+            .from('contacts').select('*').eq('owner_id', me).order('created_at', { ascending: true });
+          if (refreshed) rows = refreshed;
+        } else {
+          console.warn('contacts auto-create', error);
+        }
+      } else {
+        rows = rows.concat(inserted || []);
+      }
     }
 
     const { data: messageRows } = await client
