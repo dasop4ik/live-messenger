@@ -1,0 +1,396 @@
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    :root {
+      --bg-body: radial-gradient(circle at 50% 30%, #3a7ca5 0%, #1a3b5c 60%, #0a1a2a 100%);
+      --bg-window: rgba(240, 248, 255, .4);
+      --bg-sidebar: rgba(255, 255, 255, .65);
+      --bg-chat: rgba(255, 255, 255, .85);
+      --bg-messages: #fff;
+      --bg-input: rgba(240, 248, 255, .7);
+      --text-main: #1a1a1a;
+      --text-muted: #666;
+      --border-light: rgba(255, 255, 255, .8);
+      --border-dark: rgba(0, 0, 0, .1);
+      --msg-them-bg: linear-gradient(180deg, #fff 0%, #f0f0f0 100%);
+      --msg-them-text: #222;
+      --msg-me-bg: linear-gradient(180deg, #e0f0ff 0%, #cce5ff 100%);
+      --msg-me-text: #003366;
+      --contact-hover: rgba(255, 255, 255, .5);
+      --contact-active: linear-gradient(180deg, rgba(208, 232, 255, .8) 0%, rgba(160, 204, 255, .8) 100%);
+      --popup-bg: rgba(255, 255, 255, .95);
+      --btn-bg: rgba(255, 255, 255, .2);
+      --btn-hover: rgba(255, 255, 255, .6);
+      --story-ring: #4a90e2;
+      --tg-accent: #3390ec;
+      --tg-bg: #fff;
+      --tg-hover: #f1f1f1;
+      --tg-border: #e6e6e6;
+      --chat-wallpaper: radial-gradient(rgba(0, 0, 0, .08) 1px, transparent 1px);
+      --msg-selected: rgba(51, 144, 236, 0.15);
+    }
+
+    body.theme-dark {
+      --bg-body: radial-gradient(circle at 50% 30%, #1a1a1a 0%, #0a0a0a 100%);
+      --bg-window: rgba(30, 30, 30, .6);
+      --bg-sidebar: rgba(40, 40, 40, .8);
+      --bg-chat: rgba(30, 30, 30, .9);
+      --bg-messages: #1e1e1e;
+      --bg-input: rgba(20, 20, 20, .8);
+      --text-main: #e0e0e0;
+      --text-muted: #999;
+      --border-light: rgba(100, 100, 100, .5);
+      --border-dark: rgba(0, 0, 0, .5);
+      --msg-them-bg: linear-gradient(180deg, #333 0%, #2a2a2a 100%);
+      --msg-them-text: #e0e0e0;
+      --msg-me-bg: linear-gradient(180deg, #1c3e5a 0%, #0f2d45 100%);
+      --msg-me-text: #b8e0ff;
+      --contact-hover: rgba(255, 255, 255, .1);
+      --contact-active: linear-gradient(180deg, rgba(30, 60, 90, .8) 0%, rgba(20, 45, 70, .8) 100%);
+      --popup-bg: rgba(40, 40, 40, .98);
+      --btn-bg: rgba(255, 255, 255, .1);
+      --btn-hover: rgba(255, 255, 255, .3);
+      --story-ring: #64b5f6;
+      --tg-accent: #64b5f6;
+      --tg-bg: #212121;
+      --tg-hover: #2c2c2c;
+      --tg-border: #333;
+      --chat-wallpaper: radial-gradient(rgba(255, 255, 255, .06) 1px, transparent 1px);
+      --msg-selected: rgba(100, 181, 246, 0.2);
+    }
+
+    body.theme-xp {
+      --bg-body: linear-gradient(180deg, #235ad1 0%, #4a7fe8 100%);
+      --bg-window: #ECE9D8;
+      --bg-sidebar: #ECE9D8;
+      --bg-chat: #ffffff;
+      --bg-messages: #ffffff;
+      --bg-input: #ECE9D8;
+      --text-main: #000000;
+      --text-muted: #666666;
+      --border-light: #ffffff;
+      --border-dark: #808080;
+      --msg-them-bg: #ffffff;
+      --msg-them-text: #000000;
+      --msg-me-bg: #D9E7FF;
+      --msg-me-text: #000000;
+      --contact-hover: #D4E0F7;
+      --contact-active: #316AC5;
+      --popup-bg: #ffffff;
+      --btn-bg: #ECE9D8;
+      --btn-hover: #ffffff;
+      --story-ring: #0058EE;
+      --tg-accent: #0058EE;
+      --tg-bg: #ECE9D8;
+      --tg-hover: #D4E0F7;
+      --tg-border: #808080;
+      --chat-wallpaper: none;
+      --msg-selected: rgba(49, 106, 197, 0.25);
+      font-family: Tahoma, 'MS Sans Serif', sans-serif;
+    }
+
+    body.theme-xp * {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    body.theme-xp .aero-window {
+      background: #ECE9D8;
+      border: 2px solid #0058EE;
+      border-radius: 0;
+      box-shadow: 3px 3px 0 rgba(0, 0, 0, .35);
+    }
+
+    body.theme-xp .title-bar {
+      background: linear-gradient(180deg, #0058EE 0%, #3A93FF 8%, #0058EE 40%, #0046C8 95%);
+      border-bottom: none;
+      border-radius: 0;
+      padding: 4px 6px;
+    }
+
+    body.theme-xp .title-bar-text {
+      text-shadow: 1px 1px 1px #000;
+    }
+
+    body.theme-xp .title-bar-controls button {
+      border-radius: 3px;
+      background: linear-gradient(180deg, #fff 0%, #ECE9D8 50%, #D4D0C8 100%);
+      border: 1px solid #808080;
+      color: #000;
+      box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 #808080;
+    }
+
+    body.theme-xp .title-bar-controls button.close-btn {
+      background: linear-gradient(180deg, #FFA0A0 0%, #E85050 50%, #C02020 100%);
+      border-color: #800000;
+      color: #fff;
+    }
+
+    body.theme-xp .main-area {
+      padding: 6px;
+      gap: 6px;
+    }
+
+    body.theme-xp .sidebar,
+    body.theme-xp .chat-area {
+      background: #ECE9D8;
+      border: 1px solid #808080;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    body.theme-xp .chat-header {
+      background: linear-gradient(180deg, #ECE9D8, #D4D0C8);
+      border-bottom: 1px solid #808080;
+      border-radius: 0;
+    }
+
+    body.theme-xp .chat-header::before {
+      content: none;
+    }
+
+    body.theme-xp .msg-bubble {
+      border-radius: 0;
+      box-shadow: none;
+      border: 1px solid #808080;
+    }
+
+    body.theme-xp .msg-them .msg-bubble {
+      background: #fff;
+      color: #000;
+    }
+
+    body.theme-xp .msg-me .msg-bubble {
+      background: #D9E7FF;
+      color: #000;
+    }
+
+    body.theme-xp .input-area {
+      background: #ECE9D8;
+      border-top: 1px solid #808080;
+      border-radius: 0;
+    }
+
+    body.theme-xp .input-row textarea,
+    body.theme-xp .search-box input {
+      background: #fff;
+      border: 1px solid #808080;
+      border-radius: 0;
+      box-shadow: inset 1px 1px 2px rgba(0, 0, 0, .2);
+    }
+
+    body.theme-xp .input-row textarea:focus,
+    body.theme-xp .search-box input:focus {
+      border-color: #0058EE;
+      box-shadow: inset 1px 1px 2px rgba(0, 0, 0, .2);
+    }
+
+    body.theme-xp .tool-btn,
+    body.theme-xp .action-bar button,
+    body.theme-xp .header-btn,
+    body.theme-xp .cloud-btn,
+    body.theme-xp .edit-btn {
+      background: linear-gradient(180deg, #fff 0%, #ECE9D8 50%, #D4D0C8 100%);
+      border: 1px solid #808080;
+      border-radius: 3px;
+      color: #000;
+      box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 #808080;
+    }
+
+    body.theme-xp .tool-btn:hover,
+    body.theme-xp .action-bar button:hover,
+    body.theme-xp .header-btn:hover,
+    body.theme-xp .cloud-btn:hover {
+      background: linear-gradient(180deg, #fff, #fff);
+    }
+
+    body.theme-xp .contact {
+      border-radius: 0;
+      border: 1px solid transparent;
+    }
+
+    body.theme-xp .contact:hover {
+      background: #D4E0F7;
+      border-color: #808080;
+    }
+
+    body.theme-xp .contact.active {
+      background: #316AC5;
+      border-color: #1a3f8e;
+    }
+
+    body.theme-xp .contact.active .contact-name,
+    body.theme-xp .contact.active .contact-phone {
+      color: #fff;
+    }
+
+    body.theme-xp .my-profile {
+      background: #D4D0C8;
+      border-radius: 0;
+    }
+
+    body.theme-xp .contact-avatar-container,
+    body.theme-xp .my-avatar-container {
+      border-radius: 0;
+      border: 1px solid #808080;
+      background: #fff;
+    }
+
+    body.theme-xp .contact-avatar-container img,
+    body.theme-xp .my-avatar-container img {
+      border-radius: 0;
+    }
+
+    body.theme-xp .modal-window {
+      background: #ECE9D8;
+      border: 2px solid #0058EE;
+      border-radius: 0;
+      box-shadow: 3px 3px 0 rgba(0, 0, 0, .35);
+    }
+
+    body.theme-xp .modal-header {
+      background: linear-gradient(180deg, #0058EE 0%, #3A93FF 8%, #0058EE 40%, #0046C8 95%);
+      color: #fff;
+      border-bottom: none;
+      text-shadow: 1px 1px 1px #000;
+    }
+
+    body.theme-xp .modal-footer {
+      background: #D4D0C8;
+      border-top: 1px solid #808080;
+    }
+
+    body.theme-xp .modal-footer button,
+    body.theme-xp .tg-btn {
+      background: linear-gradient(180deg, #fff 0%, #ECE9D8 50%, #D4D0C8 100%);
+      border: 1px solid #808080;
+      border-radius: 3px;
+      color: #000;
+      box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 #808080;
+    }
+
+    body.theme-xp .modal-footer button.primary {
+      background: linear-gradient(180deg, #A0D0FF 0%, #4A90D0 50%, #2050A0 100%);
+      color: #fff;
+      border-color: #104080;
+    }
+
+    body.theme-xp .settings-sidebar {
+      background: #ECE9D8;
+      border-right: 1px solid #808080;
+    }
+
+    body.theme-xp .settings-tab.active {
+      background: #316AC5;
+      border-radius: 0;
+      margin-right: 0;
+      color: #fff;
+    }
+
+    body.theme-xp .settings-main {
+      background: #ECE9D8;
+    }
+
+    body.theme-xp .tg-section {
+      background: #fff;
+      border: 1px solid #808080;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    body.theme-xp .tg-row {
+      border-bottom: 1px solid #D4D0C8;
+    }
+
+    body.theme-xp .tg-row:hover {
+      background: #D4E0F7;
+    }
+
+    body.theme-xp .tg-select {
+      background: #fff;
+      border: 1px solid #808080;
+      border-radius: 0;
+    }
+
+    body.theme-xp .status-menu,
+    body.theme-xp .popup,
+    body.theme-xp .attachment-menu,
+    body.theme-xp .context-menu,
+    body.theme-xp .emoji-picker {
+      background: #fff;
+      border: 1px solid #808080;
+      border-radius: 0;
+      box-shadow: 2px 2px 0 rgba(0, 0, 0, .35);
+    }
+
+    body.theme-xp .popup::before {
+      display: none;
+    }
+
+    body.theme-xp .modal-overlay {
+      background: rgba(0, 0, 0, .3);
+    }
+
+    body.theme-xp .stories-bar {
+      background: #ECE9D8;
+      border-bottom: 1px solid #808080;
+    }
+
+    body.theme-xp .gavel-btn svg {
+      filter: none;
+    }
+
+    body.theme-xp .reply-quote {
+      border-left-color: #0058EE;
+    }
+
+    body.theme-xp .msg-me .reply-quote {
+      border-left-color: #0058EE;
+      color: #000;
+    }
+
+    body.theme-xp .file-attachment {
+      background: #fff;
+      border: 1px solid #808080;
+      color: #0058EE;
+      border-radius: 0;
+    }
+
+    body.theme-xp .msg-me .file-attachment {
+      background: #fff;
+    }
+
+    body.theme-xp .poll-container {
+      background: #fff;
+      border: 1px solid #808080;
+      border-radius: 0;
+    }
+
+    body.theme-xp .poll-option-btn,
+    body.theme-xp .poll-option-result {
+      background: #fff;
+      border: 1px solid #808080;
+      border-radius: 0;
+    }
+
+    body.theme-xp .poll-option-result.voted {
+      border-color: #0058EE;
+      color: #0058EE;
+    }
+
+    body.theme-xp .msg-me .poll-container {
+      background: #fff;
+    }
+
+    body.theme-xp .status-option,
+    body.theme-xp .form-group input,
+    body.theme-xp .register-tab,
+    body.theme-xp .signin-btn,
+    body.theme-xp .gh-btn,
+    body.theme-xp .gg-btn {
+      border-radius: 0 !important;
+    }
+

@@ -1,0 +1,166 @@
+    function toggleCloud(event) {
+      event.stopPropagation(); playClick(); infoCloud.classList.toggle('active');
+      contactProfilePopup.classList.remove('active'); statusMenu.classList.remove('active');
+      const dot = document.getElementById('my-status-dot'); if (dot) dot.classList.remove('menu-open');
+      closeModal('modal-settings');
+    }
+    function toggleEditProfile(event, targetType) {
+      event.stopPropagation(); playClick();
+      if (targetType === 'me') {
+        const vm = document.getElementById('profile-view-mode'), em = document.getElementById('profile-edit-mode');
+        if (vm.style.display !== 'none') {
+          vm.style.display = 'none'; em.style.display = 'block';
+          document.getElementById('edit-name').value = myProfile.name;
+          document.getElementById('edit-username').value = myProfile.username;
+          document.getElementById('edit-phone').value = myProfile.phone;
+          document.getElementById('edit-role').value = myProfile.role;
+          document.getElementById('edit-bio').value = myProfile.bio;
+        } else {vm.style.display = 'block'; em.style.display = 'none';}
+      } else {
+        const c = contacts.find(x => x.id === activeId); if (!c) return;
+        const vm = document.getElementById('contact-view-mode'), em = document.getElementById('contact-edit-mode');
+        if (vm.style.display !== 'none') {
+          vm.style.display = 'none'; em.style.display = 'block';
+          document.getElementById('edit-c-phone-container').style.display = 'none';
+          document.getElementById('edit-c-role-container').style.display = 'none';
+          document.getElementById('edit-c-bio-container').style.display = 'none';
+          document.getElementById('edit-c-name').value = c.name || '';
+        } else {vm.style.display = 'block'; em.style.display = 'none';}
+      }
+    }
+    async function saveProfile(event, targetType) {
+      event.stopPropagation(); playClick();
+
+      if (targetType === 'me') {
+        const _euEl = document.getElementById('edit-username');
+        const newUsername = _euEl ? _euEl.value.trim() : myProfile.username;
+
+        if (newUsername !== myProfile.username) {
+          if (!isValidUsername(newUsername)) {alert('Username: только буквы, цифры, _ и -'); return;}
+          if (isUsernameTaken(newUsername, myProfile.loginKey, myProfile.phone)) {alert('Этот username уже занят'); return;}
+
+          const lastChange = myProfile.lastUsernameChange || 0;
+          const weekMs = 7 * 24 * 60 * 60 * 1000;
+          if (Date.now() - lastChange < weekMs) {
+            const daysLeft = Math.ceil((weekMs - (Date.now() - lastChange)) / (24 * 60 * 60 * 1000));
+            alert(`❌ Вы можете менять username только раз в неделю.\nСледующая попытка через ${daysLeft} дн.`);
+            return;
+          }
+
+          myProfile.username = newUsername;
+          myProfile.lastUsernameChange = Date.now();
+          const udb = JSON.parse(localStorage.getItem('Live_users_db') || '{}');
+          const fullAccount = getUserDatabase()[myProfile.loginKey] || {};
+          fullAccount.lastUsernameChange = myProfile.lastUsernameChange;
+          fullAccount.username = newUsername;
+          udb[myProfile.loginKey] = fullAccount;
+          localStorage.setItem('Live_users_db', JSON.stringify(udb));
+
+          const mdb = JSON.parse(localStorage.getItem('Live_messenger_db') || '{}');
+          if (myProfile.phone && mdb[myProfile.phone]) {
+            mdb[myProfile.phone].username = newUsername;
+            localStorage.setItem('Live_messenger_db', JSON.stringify(mdb));
+          }
+        }
+
+        myProfile.name = document.getElementById('edit-name').value || myProfile.name;
+        myProfile.phone = document.getElementById('edit-phone').value;
+        myProfile.role = document.getElementById('edit-role').value;
+        myProfile.bio = document.getElementById('edit-bio').value;
+
+        if (liveBackend.isReady()) {
+          const res = await liveBackend.updateProfile({
+            name: myProfile.name,
+            username: myProfile.username,
+            phone: myProfile.phone,
+            role: myProfile.role,
+            bio: myProfile.bio,
+            status: myProfile.status,
+            lastUsernameChange: myProfile.lastUsernameChange
+          });
+          if (!res.ok) { alert('❌ ' + res.error); return; }
+          liveBackend.applyProfile(res.profile);
+        }
+
+        updateProfileDisplay(); renderStories();
+
+        document.getElementById('view-name').textContent = myProfile.name;
+        document.getElementById('display-my-name').textContent = myProfile.name;
+
+        const _vu = document.getElementById('view-username');
+        if (_vu) _vu.textContent = '@' + myProfile.username;
+
+        document.getElementById('view-role').textContent = myProfile.role;
+        document.getElementById('view-bio').textContent = myProfile.bio;
+        document.getElementById('profile-view-mode').style.display = 'block';
+        document.getElementById('profile-edit-mode').style.display = 'none';
+
+      } else {
+        const c = contacts.find(x => x.id === activeId); if (!c) return;
+        c.name = document.getElementById('edit-c-name').value || c.name;
+        liveBackend.updateContact(c);
+        document.getElementById('contact-view-mode').style.display = 'block';
+        document.getElementById('contact-edit-mode').style.display = 'none';
+        renderContacts(); renderChat();
+        setTimeout(() => {if (!contactProfilePopup.classList.contains('active')) toggleContactProfile(event);}, 50);
+      }
+    }
+    function toggleContactProfile(event) {
+      if (event && event.stopPropagation) event.stopPropagation(); playClick();
+      if (contactProfilePopup.classList.contains('active')) {contactProfilePopup.classList.remove('active'); return;}
+      const c = contacts.find(x => x.id === activeId); if (!c) return;
+      document.getElementById('contact-popup-title').innerHTML = `👤 ${c.name} <button class="edit-btn" onclick="toggleEditProfile(event, 'contact')">${translations[currentLang].edit}</button>`;
+      document.getElementById('contact-view-mode').style.display = 'block';
+      document.getElementById('contact-edit-mode').style.display = 'none';
+      if (c.isGroup) {
+        document.getElementById('cp-phone').parentElement.style.display = 'none';
+        document.getElementById('cp-role').textContent = 'Group Chat';
+        document.getElementById('cp-status').parentElement.style.display = 'none';
+        document.getElementById('cp-bio-container').style.display = 'none';
+        document.getElementById('cp-members-container').style.display = 'block';
+        const listEl = document.getElementById('cp-members-list'); listEl.innerHTML = '';
+        c.members.forEach(memberName => {
+          if (!memberName) return;
+          const isAdmin = c.admin === memberName; const amIAdmin = c.admin === myProfile.name;
+          let actionsHtml = '';
+          if (amIAdmin && !isAdmin && memberName !== myProfile.name) {
+            actionsHtml = `<button onclick="promoteMember('${c.id}', '${memberName}')">👑</button><button onclick="kickMember('${c.id}', '${memberName}')" style="color:red;">✕</button>`;
+          }
+          const row = document.createElement('div'); row.className = 'member-row';
+          row.innerHTML = `<span>${memberName} ${isAdmin ? '👑' : ''}</span> <div class="actions">${actionsHtml}</div>`;
+          listEl.appendChild(row);
+        });
+      } else {
+        let pt = c.phone || 'Not specified'; if (privacySettings.phone === 'nobody') pt = 'Hidden';
+        document.getElementById('cp-phone').textContent = pt;
+        document.getElementById('cp-username').textContent = c.username ? '@' + c.username : 'не указан';
+        document.getElementById('cp-phone').parentElement.style.display = 'block';
+        document.getElementById('cp-role').textContent = c.role || 'Not specified';
+        document.getElementById('cp-status').textContent = c.mood || translations[currentLang].online;
+        document.getElementById('cp-status').parentElement.style.display = 'block';
+        document.getElementById('cp-bio-container').style.display = 'block';
+        document.getElementById('cp-bio').textContent = c.bio || 'Hidden.';
+        document.getElementById('cp-members-container').style.display = 'none';
+        if (archivedContacts.has(activeId)) {
+          document.getElementById('archive-contact-btn').innerHTML = '📂 Из архива';
+          document.getElementById('archive-contact-btn').style.background = 'rgba(255,150,0,.1)';
+          document.getElementById('archive-contact-btn').style.color = '#ff9800';
+        } else {
+          document.getElementById('archive-contact-btn').innerHTML = '📁 В архив';
+          document.getElementById('archive-contact-btn').style.background = 'rgba(74,144,226,.1)';
+          document.getElementById('archive-contact-btn').style.color = '#4a90e2';
+        }
+      }
+      contactProfilePopup.classList.add('active');
+      infoCloud.classList.remove('active'); statusMenu.classList.remove('active');
+      const dot = document.getElementById('my-status-dot'); if (dot) dot.classList.remove('menu-open');
+    }
+    document.addEventListener('click', e => {
+      if (!infoCloud.contains(e.target) && !e.target.closest('.cloud-btn')) infoCloud.classList.remove('active');
+      if (!contactProfilePopup.contains(e.target) && !e.target.closest('.header-btn') && !e.target.closest('.chat-title') && !e.target.closest('.contact-avatar-container')) contactProfilePopup.classList.remove('active');
+      if (!statusMenu.contains(e.target) && !e.target.closest('.my-status-dot')) {
+        statusMenu.classList.remove('active');
+        const dot = document.getElementById('my-status-dot'); if (dot) dot.classList.remove('menu-open');
+      }
+    });
+

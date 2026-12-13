@@ -1,0 +1,141 @@
+    const DEFAULT_ACCOUNTS = {
+      'User1': {password: 'password', displayName: 'User1', type: 'password', username: 'user1'},
+      'Admin': {password: 'admin', displayName: 'Admin', type: 'password', username: 'admin'},
+      'Test': {password: 'test', displayName: 'Test User', type: 'password', username: 'test'}
+    };
+
+    const MESSENGER_DB = {
+      '+7 (999) 111-22-33': {name: 'Алексей', avatar: 'https://ui-avatars.com/api/?name=Alex&background=0D8ABC&color=fff&size=128', username: 'alexey'},
+      '+7 (999) 222-33-44': {name: 'Мария', avatar: 'https://ui-avatars.com/api/?name=Maria&background=E91E63&color=fff&size=128', username: 'maria'}
+    };
+
+    function getUserDatabase() {
+      let stored = {};
+      try {stored = JSON.parse(localStorage.getItem('Live_users_db') || '{}');} catch (e) {stored = {};}
+      return Object.assign({}, DEFAULT_ACCOUNTS, stored);
+    }
+    function saveUserToDatabase(loginKey, password, displayName, type, username, lastUsernameChange) {
+      try {
+        const stored = JSON.parse(localStorage.getItem('Live_users_db') || '{}');
+        stored[loginKey] = {password: password || '', displayName: displayName || loginKey, type: type || 'password', username: username || '', lastUsernameChange: lastUsernameChange || 0};
+        localStorage.setItem('Live_users_db', JSON.stringify(stored));
+      } catch (e) {console.warn('DB save failed', e);}
+    }
+
+    function getMessengerDB() {
+      let stored = {};
+      try {stored = JSON.parse(localStorage.getItem('Live_messenger_db') || '{}');} catch (e) {stored = {};}
+      return Object.assign({}, MESSENGER_DB, stored);
+    }
+
+    function saveMessengerContact(phone, name, avatar, username) {
+      try {
+        const stored = JSON.parse(localStorage.getItem('Live_messenger_db') || '{}');
+        stored[phone] = {name: name, avatar: avatar, username: username || ''};
+        localStorage.setItem('Live_messenger_db', JSON.stringify(stored));
+      } catch (e) { }
+    }
+
+    const defaultAvatarUrl = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23005f8a'/><circle cx='50' cy='35' r='18' fill='%23fff'/><path d='M 15 80 C 15 50, 85 50, 85 80 Z' fill='%23fff'/></svg>";
+    const defaultGroupAvatar = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><mask id='m'><rect width='100' height='100' fill='%23fff'/><circle cx='50' cy='35' r='22' fill='%23000'/><path d='M 20 85 C 20 55, 80 55, 80 85 V 100 H 20 Z' fill='%23000'/></mask></defs><g mask='url(%23m)'><circle cx='25' cy='35' r='20' fill='%2300a8ff'/><path d='M 0 80 C 0 55, 50 55, 50 80 V 100 H 0 Z' fill='%2300a8ff'/><circle cx='75' cy='35' r='20' fill='%2300a8ff'/><path d='M 50 80 C 50 55, 100 55, 100 80 V 100 H 50 Z' fill='%2300a8ff'/></g><circle cx='50' cy='35' r='22' fill='%2300a8ff'/><path d='M 20 85 C 20 55, 80 55, 80 85 V 100 H 20 Z' fill='%2300a8ff'/></svg>";
+    const botAvatar = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='20' y='20' width='60' height='60' rx='15' fill='%23fff' stroke='%23000' stroke-width='6'/><path d='M 35 80 L 35 95 L 55 80' fill='%23fff' stroke='%23000' stroke-width='6' stroke-linejoin='round'/><line x1='50' y1='8' x2='50' y2='20' stroke='%23000' stroke-width='6'/><line x1='40' y1='8' x2='60' y2='8' stroke='%23000' stroke-width='6' stroke-linecap='round'/><circle cx='40' cy='45' r='5' fill='%23000'/><circle cx='60' cy='45' r='5' fill='%23000'/><path d='M 40 60 Q 50 70 60 60' fill='none' stroke='%23000' stroke-width='5' stroke-linecap='round'/><path d='M 20 35 Q 10 35 10 50 Q 10 65 20 65' fill='none' stroke='%23000' stroke-width='6' stroke-linecap='round'/><path d='M 80 35 Q 90 35 90 50 Q 90 65 80 65' fill='none' stroke='%23000' stroke-width='6' stroke-linecap='round'/></svg>";
+    const locationIcon = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a90e2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z'></path><circle cx='12' cy='10' r='3'></circle><ellipse cx='12' cy='21' rx='7' ry='3' stroke-width='1.5'></ellipse></svg>";
+    const botId = 'bot_live';
+
+    let soundsEnabled = true;
+    let privacySettings = {phone: 'all', avatar: 'all'};
+    let notificationSettings = {desktop: true, preview: true};
+    let isLoggedIn = false;
+    let selectedLoginStatus = 'online';
+
+    // NEW: State for pinned, muted, blocked, unread
+    let pinnedMessages = {}; // { [contactId]: messageId }
+    let mutedContacts = new Set();
+    let blockedContacts = new Set();
+    let unreadCounts = {}; // { [contactId]: number }
+    let archivedContacts = new Set();
+
+    function switchSettingsTab(tabId, el) {
+      document.querySelectorAll('.settings-main').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+      document.getElementById(tabId).classList.add('active');
+      el.classList.add('active');
+      playClick();
+    }
+    function toggleSounds(v) {soundsEnabled = v; if (v) playClick();}
+    function changeTheme(theme) {
+      document.body.className = '';
+      if (theme === 'dark') document.body.classList.add('theme-dark');
+      else if (theme === 'xp') document.body.classList.add('theme-xp');
+      else document.body.classList.add('theme-light');
+      playClick();
+    }
+    function savePrivacySettings() {
+      privacySettings.phone = document.getElementById('privacy-phone').value;
+      privacySettings.avatar = document.getElementById('privacy-avatar').value;
+      playClick(); updateProfileDisplay(); renderContacts();
+    }
+    function saveNotificationSettings() {
+      notificationSettings.desktop = document.getElementById('notif-desktop').checked;
+      notificationSettings.preview = document.getElementById('notif-preview').checked;
+      playClick();
+    }
+    function changeWallpaper(value) {
+      const messagesEl = document.getElementById('messages');
+      messagesEl.className = 'messages';
+      messagesEl.classList.add('chat-theme-' + value);
+      playClick();
+    }
+    function changeTextSize(size) {
+      document.querySelectorAll('.msg-bubble').forEach(b => b.style.fontSize = size);
+      playClick();
+    }
+    function terminateSessions() {
+      if (confirm('Завершить все другие сессии? Это действие нельзя отменить.')) {
+        playClick(); alert('Все другие сессии завершены (имитация).');
+      }
+    }
+
+    let userCounter = 2;
+    function getNextUserName() {return 'User' + userCounter++;}
+    let myProfile = {name: 'User1', phone: '+7 (000) 000-00-00', username: 'user1', loginKey: 'User1', role: 'User', bio: 'Welcome to the messenger!', avatar: defaultAvatarUrl, status: 'online', lastUsernameChange: 0};
+    let contacts = [];
+    let threads = {};
+    let stories = [];
+    let activeId = null;
+    let avatarTarget = 'me';
+    let currentEditContactId = null;
+    let isHolding = false, isScreenSharing = false, isMicMuted = false;
+    let pendingStoryImage = null;
+    let callState = {active: false, contactId: null, seconds: 0, connectTimeout: null, timerInterval: null, ringInterval: null};
+    let cameraStream = null, screenStream = null, cameraOn = false;
+    let lastSentMsgId = null;
+    let voiceRecorder = null, voiceChunks = [], voiceTimerInterval = null, voiceSeconds = 0;
+    let contextTargetMsg = null;
+    let replyToMsg = null;
+    let isSelectMode = false;
+    let selectedMsgs = new Set();
+    let botMediaRecorder = null;
+    let botAudioChunks = [];
+
+    const messagesEl = document.getElementById('messages');
+    const inputEl = document.getElementById('message-input');
+    const contactListEl = document.getElementById('contact-list');
+    const chatTitleEl = document.getElementById('chat-title');
+    const infoCloud = document.getElementById('info-cloud');
+    const contactProfilePopup = document.getElementById('contact-profile-popup');
+    const viewContactProfileBtn = document.getElementById('view-contact-profile-btn');
+    const callBtn = document.getElementById('call-btn');
+    const hiddenFileInput = document.getElementById('hidden-file-input');
+    const storyFileInput = document.getElementById('story-file-input');
+    const mediaInput = document.getElementById('media-input');
+    const docInput = document.getElementById('doc-input');
+    const statusMenu = document.getElementById('status-menu');
+    const attachmentMenu = document.getElementById('attachmentMenu');
+    const contextMenu = document.getElementById('contextMenu');
+    const emojiPicker = document.getElementById('emojiPicker');
+    const pinnedBanner = document.getElementById('pinnedBanner');
+    const pinnedContent = document.getElementById('pinnedContent');
+    const inputArea = document.getElementById('inputArea');
+    const blockedNotice = document.getElementById('blockedNotice');
+

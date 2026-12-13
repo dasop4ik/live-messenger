@@ -1,0 +1,130 @@
+    function renderContacts() {
+      contactListEl.innerHTML = '';
+      const rawQ = document.getElementById('search-input').value.toLowerCase().trim();
+      const q = rawQ.startsWith('@') ? rawQ.slice(1) : rawQ;
+
+      contacts.filter(c => {
+        if (archivedContacts.has(c.id)) return false;
+        if (!q) return true;
+        const matchName = c.name.toLowerCase().includes(q);
+        const matchPhone = c.phone && c.phone.toLowerCase().includes(q);
+        const matchUsername = c.username && c.username.toLowerCase().includes(q);
+        return matchName || matchPhone || matchUsername;
+      }).forEach(c => {
+        const div = document.createElement('div'); div.className = 'contact' + (c.id === activeId ? ' active' : '');
+        let sc = ''; if (c.status === 'online') sc = 'status-online'; if (c.status === 'court') sc = 'status-court'; if (c.status === 'away') sc = 'status-away';
+        let pt = c.phone || 'Hidden';
+        let ah = renderAvatar(c.avatar); if (privacySettings.avatar === 'nobody') ah = `<div style="font-size:16px;color:#ccc;">👤</div>`;
+
+        let badgeHtml = '';
+        if (unreadCounts[c.id] > 0) {
+          badgeHtml = `<span class="unread-badge">${unreadCounts[c.id]}</span>`;
+        }
+
+        const subline = c.username ? `@${c.username} · ${pt}` : `📞 ${pt}`;
+
+        div.innerHTML = `<div class="contact-avatar-container" onclick="event.stopPropagation(); openDetailedProfile('${c.id}')">${ah}</div><div class="contact-info" onclick="event.stopPropagation(); selectContact('${c.id}')"><div class="contact-name">${c.name} ${badgeHtml}</div><div class="contact-phone">${subline}</div></div><div class="contact-status ${sc}"></div><div class="contact-actions"><div class="edit-contact-btn" title="Edit">✏️</div><div class="delete-btn" title="Delete">🗑️</div></div>`;
+
+        if (c.id !== botId) {
+          div.querySelector('.edit-contact-btn').onclick = e => {e.stopPropagation(); editContactFromList(c.id);};
+        } else {
+          div.querySelector('.edit-contact-btn').style.display = 'none';
+        }
+        div.querySelector('.delete-btn').onclick = e => {e.stopPropagation(); deleteContact(c.id);};
+        contactListEl.appendChild(div);
+      });
+    }
+
+    function selectContact(id) {
+      activeId = id;
+      unreadCounts[id] = 0; // Reset unread
+      contactProfilePopup.classList.remove('active');
+      const c = contacts.find(x => x.id === id);
+      if (c && threads[id]) threads[id].forEach(m => { if (m.who === 'them') m.read = true; });
+      if (c) liveBackend.markRead(c);
+      renderContacts();
+      renderChat();
+    }
+
+    function editContactFromList(id) {
+      playClick(); activeId = id; unreadCounts[id] = 0; renderContacts(); renderChat();
+      const c = contacts.find(x => x.id === id); if (!c) return;
+      document.getElementById('contact-popup-title').innerHTML = `👤 ${c.name} <button class="edit-btn" onclick="toggleEditProfile(event, 'contact')">${translations[currentLang].edit}</button>`;
+      document.getElementById('contact-view-mode').style.display = 'none'; document.getElementById('contact-edit-mode').style.display = 'block';
+      document.getElementById('edit-c-phone-container').style.display = 'none';
+      document.getElementById('edit-c-role-container').style.display = 'none';
+      document.getElementById('edit-c-bio-container').style.display = 'none';
+      document.getElementById('edit-c-name').value = c.name || '';
+      document.getElementById('edit-c-phone').value = c.phone || '';
+      document.getElementById('edit-c-role').value = c.role || '';
+      document.getElementById('edit-c-bio').value = c.bio || '';
+      contactProfilePopup.classList.add('active'); infoCloud.classList.remove('active');
+    }
+    function deleteContact(id) {
+      if (!confirm('Delete this contact?')) return; playTrashSound(); contactProfilePopup.classList.remove('active');
+      if (callState.active && callState.contactId === id) endCall();
+      archivedContacts.delete(id);
+      if (liveBackend.isReady()) liveBackend.deleteContact(id);
+      contacts = contacts.filter(c => c.id !== id); delete threads[id];
+      if (activeId === id) activeId = contacts.length > 0 ? contacts[0].id : null;
+      renderContacts(); renderChat();
+    }
+
+    function openDetailedProfile(id) {
+      activeId = id;
+      unreadCounts[id] = 0;
+      renderContacts();
+      renderChat();
+      if (contactProfilePopup.classList.contains('active')) {
+        contactProfilePopup.classList.remove('active');
+      }
+      setTimeout(() => {
+        toggleContactProfile({stopPropagation: () => { }});
+      }, 50);
+    }
+
+    function triggerBotResponse() {
+      setTimeout(() => {
+        if (!threads[botId]) return;
+        if (blockedContacts.has(botId)) return; // Bot won't reply if blocked
+
+        const myMsgs = threads[botId].filter(m => m.who === 'me');
+        const lastMsg = myMsgs[myMsgs.length - 1];
+        if (lastMsg) {
+          if (!lastMsg.reactions) lastMsg.reactions = {};
+          const randomReaction = ['👍', '❤️', '😂', '🔥', '🤖'][Math.floor(Math.random() * 5)];
+          if (!lastMsg.reactions[randomReaction]) lastMsg.reactions[randomReaction] = [];
+          if (!lastMsg.reactions[randomReaction].includes('Live Bot')) {
+            lastMsg.reactions[randomReaction].push('Live Bot');
+          }
+        }
+        const botReplies = [
+          'Я получил ваше сообщение! Бип-буп.',
+          'Интересная мысль. Записал в свою базу данных.',
+          'Я всего лишь бот, но мне нравится с вами болтать!',
+          'Вы отлично справляетесь!',
+          'Может быть, проверим звук? Позвоните мне!',
+          'Кря-кря! (Ой, это из другой программы).'
+        ];
+        const newMsg = {
+          who: 'them', author: 'Live Bot',
+          text: botReplies[Math.floor(Math.random() * botReplies.length)],
+          time: getNowTime(), id: Date.now(), read: false
+        };
+        threads[botId].push(newMsg);
+
+        // Mute logic for sound
+        if (!mutedContacts.has(botId)) {
+          playIncomingSound();
+        }
+
+        // Unread count logic
+        if (activeId !== botId) {
+          unreadCounts[botId] = (unreadCounts[botId] || 0) + 1;
+          renderContacts();
+        }
+
+        if (activeId === botId) renderChat();
+      }, 1500);
+    }
+

@@ -1,0 +1,407 @@
+    function triggerFileUpload(target) {playClick(); avatarTarget = target; if (target === 'contact') currentEditContactId = activeId; hiddenFileInput.click();}
+    hiddenFileInput.addEventListener('change', function (e) {
+      const file = e.target.files[0]; if (!file) return;
+      const r = new FileReader();
+      r.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas'), ctx = c.getContext('2d');
+          const max = 128; let w = img.width, h = img.height;
+          if (w > h) {if (w > max) {h *= max / w; w = max;} } else {if (h > max) {w *= max / h; h = max;} }
+          c.width = w; c.height = h; ctx.drawImage(img, 0, 0, w, h);
+          const base64 = c.toDataURL('image/jpeg', .8);
+          if (avatarTarget === 'me') {
+            myProfile.avatar = base64; updateProfileDisplay(); renderStories();
+            if (liveBackend.isReady()) liveBackend.updateProfile({avatar: base64});
+          }
+          else {
+            const ct = contacts.find(x => x.id === currentEditContactId);
+            if (ct) {ct.avatar = base64; renderContacts(); renderChat(); liveBackend.updateContact(ct);}
+          }
+          playClick();
+        };
+        img.src = ev.target.result;
+      };
+      r.readAsDataURL(file); hiddenFileInput.value = '';
+    });
+
+    function toggleAttachmentMenu(event) {event.stopPropagation(); playClick(); attachmentMenu.classList.toggle('active'); emojiPicker.classList.remove('active');}
+    function toggleEmojiPicker(event) {event.stopPropagation(); playClick(); emojiPicker.classList.toggle('active'); attachmentMenu.classList.remove('active');}
+    function insertEmoji(emoji) {
+      const startPos = inputEl.selectionStart;
+      const endPos = inputEl.selectionEnd;
+      inputEl.value = inputEl.value.substring(0, startPos) + emoji + inputEl.value.substring(endPos, inputEl.value.length);
+      inputEl.focus();
+      inputEl.selectionStart = inputEl.selectionEnd = startPos + emoji.length;
+      playClick();
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!attachmentMenu.contains(e.target) && !e.target.closest('#paperclipBtn')) closeAttachmentMenu();
+      if (!emojiPicker.contains(e.target) && !e.target.closest('#emojiBtn')) emojiPicker.classList.remove('active');
+      if (!contextMenu.contains(e.target)) contextMenu.classList.remove('active');
+    });
+    function closeAttachmentMenu() {attachmentMenu.classList.remove('active');}
+
+    function triggerMediaUpload() {closeAttachmentMenu(); playClick(); mediaInput.click();}
+    function triggerDocUpload() {closeAttachmentMenu(); playClick(); docInput.click();}
+  mediaInput.addEventListener('change', function(e) {
+    const file = e.target.files[0]; if (!file) return;
+    if (file.size > 100 * 1024 * 1024) { alert('Файл слишком большой. Максимум 100 МБ.'); this.value = ''; return; }
+    const type = file.type.startsWith('image') ? 'image' : 'video';
+    sendMedia(type, file, file.name);
+    this.value = '';
+  });
+  docInput.addEventListener('change', function(e) {
+    const file = e.target.files[0]; if (!file) return;
+    if (file.size > 100 * 1024 * 1024) { alert('Файл слишком большой. Максимум 100 МБ.'); this.value = ''; return; }
+    sendMedia('file', file, file.name);
+    this.value = '';
+  });
+
+    async function sendMedia(type, source, filename) {
+      if (!activeId) {alert('Выберите контакт!'); return;}
+      if (blockedContacts.has(activeId)) {alert('Вы заблокировали пользователя!'); return;}
+      playClick(); if (!threads[activeId]) threads[activeId] = [];
+      let media = source;
+      if (source instanceof File) {
+        if (liveBackend.isReady()) {
+          const uploaded = await liveBackend.uploadFile(source);
+          media = uploaded || URL.createObjectURL(source);
+        } else {
+          media = URL.createObjectURL(source);
+        }
+      }
+      const msgObj = {who: 'me', text: '', time: getNowTime(), id: liveBackend.newId(), type: type, media: media, read: false};
+      if (filename) msgObj.filename = filename;
+      if (replyToMsg) {msgObj.replyTo = {name: replyToMsg.author || contacts.find(x => x.id === activeId).name, text: replyToMsg.text || 'Медиа'}; cancelReply();}
+      liveBackend.enqueueMessage(activeId, msgObj);
+    }
+
+    function shareLocation() {
+      closeAttachmentMenu();
+      playClick();
+      if (!activeId) {alert('Выберите контакт!'); return;}
+      if (blockedContacts.has(activeId)) {alert('Вы заблокировали пользователя!'); return;}
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            const lat = position.coords.latitude;
+            const lon = position.coords.longitude;
+            const locationText = `Координаты: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+            const mapLink = `https://www.google.com/maps?q=${lat},${lon}`;
+            if (!threads[activeId]) threads[activeId] = [];
+            const msgObj = {who: 'me', text: '', time: getNowTime(), id: liveBackend.newId(), type: 'location', locationData: {lat, lon, link: mapLink, text: locationText}, read: false};
+            liveBackend.enqueueMessage(activeId, msgObj);
+          },
+          (error) => {
+            alert('Не удалось получить геолокацию. Возможно, доступ запрещен. Отправляем тестовую локацию (Москва).');
+            const lat = 55.7558, lon = 37.6173;
+            const locationText = `Координаты: ${lat.toFixed(4)}, ${lon.toFixed(4)} (Тест)`;
+            const mapLink = `https://www.google.com/maps?q=${lat},${lon}`;
+            if (!threads[activeId]) threads[activeId] = [];
+            const msgObj = {who: 'me', text: '', time: getNowTime(), id: liveBackend.newId(), type: 'location', locationData: {lat, lon, link: mapLink, text: locationText}, read: false};
+            liveBackend.enqueueMessage(activeId, msgObj);
+          }
+        );
+      } else {
+        alert('Геолокация не поддерживается вашим браузером.');
+      }
+    }
+
+    function openPollModal() {
+      closeAttachmentMenu(); playClick(); document.getElementById('poll-question').value = '';
+      document.getElementById('poll-anonymous').checked = false;
+      const container = document.getElementById('poll-options-container'); container.innerHTML = '';
+      addPollOptionField(); addPollOptionField(); document.getElementById('modal-create-poll').classList.add('active');
+    }
+    function addPollOptionField() {
+      playClick(); const container = document.getElementById('poll-options-container');
+      const count = container.querySelectorAll('.poll-option-input').length + 1;
+      const row = document.createElement('div'); row.className = 'poll-option-row';
+      row.innerHTML = `<input type="text" class="poll-option-input" placeholder="Вариант ${count}"><button class="poll-remove-btn" onclick="this.parentElement.remove()">✕</button>`;
+      container.appendChild(row); row.querySelector('input').focus();
+    }
+    function createPoll() {
+      const question = document.getElementById('poll-question').value.trim(); if (!question) {alert('Введите вопрос!'); return;}
+      const isAnon = document.getElementById('poll-anonymous').checked;
+      const inputs = document.querySelectorAll('.poll-option-input'); const options = [];
+      
+      inputs.forEach(inp => {
+        const val = inp.value.trim(); 
+        if (val) options.push({text: val, votes: 0, voters: []});
+      });
+      
+      if (options.length < 2) {alert('Нужно минимум 2 варианта ответа!'); return;}
+      if (!activeId) {alert('Выберите контакт!'); return;}
+      if (blockedContacts.has(activeId)) {alert('Вы заблокировали пользователя!'); return;}
+      
+      playClick(); if (!threads[activeId]) threads[activeId] = [];
+      const msgObj = {who: 'me', text: '', time: getNowTime(), id: liveBackend.newId(), type: 'poll', question: question, options: options, voted: false, myVote: null, read: false, isAnonymous: isAnon};
+      if (replyToMsg) {msgObj.replyTo = {name: replyToMsg.author || contacts.find(x => x.id === activeId).name, text: replyToMsg.text || 'Опрос'}; cancelReply();}
+
+      closeModal('modal-create-poll');
+      liveBackend.enqueueMessage(activeId, msgObj);
+    }
+
+    function votePoll(msgId, optionIndex) {
+      if (!activeId) return; const thread = threads[activeId]; if (!thread) return;
+      const msg = thread.find(m => m.id === msgId); if (!msg) return;
+      
+      playClick();
+      
+      if (msg.voted && msg.myVote !== null) {
+        msg.options[msg.myVote].votes--;
+        if (!msg.isAnonymous && msg.options[msg.myVote].voters) {
+          msg.options[msg.myVote].voters = msg.options[msg.myVote].voters.filter(v => v.name !== myProfile.name);
+        }
+      }
+      
+      msg.options[optionIndex].votes++; 
+      if (!msg.isAnonymous) {
+        if (!msg.options[optionIndex].voters) msg.options[optionIndex].voters = [];
+        msg.options[optionIndex].voters = msg.options[optionIndex].voters.filter(v => v.name !== myProfile.name);
+        msg.options[optionIndex].voters.push({ name: myProfile.name, avatar: myProfile.avatar });
+      }
+      
+      msg.voted = true; msg.myVote = optionIndex; 
+      liveBackend.persistMessage(activeId, msg);
+      
+      const pillEl = document.querySelector(`.msg[data-id="${msgId}"] .poll-option-result[data-index="${optionIndex}"]`);
+      if (pillEl) { pillEl.classList.add('vote-anim'); setTimeout(() => pillEl.classList.remove('vote-anim'), 300); }
+      
+      renderChat();
+    }
+
+    // === КОНТЕКСТНОЕ МЕНЮ ===
+    // === КОНТЕКСТНОЕ МЕНЮ ===
+    messagesEl.addEventListener('dblclick', (e) => {
+      const msgEl = e.target.closest('.msg'); if (!msgEl) return;
+      window.getSelection().removeAllRanges();
+      const msgId = msgEl.dataset.id;
+      const c = contacts.find(x => x.id === activeId); if (!c) return;
+      contextTargetMsg = threads[activeId].find(m => m.id === msgId); if (!contextTargetMsg) return;
+
+      // Update Pin button text
+      const isPinned = pinnedMessages[activeId] === contextTargetMsg.id;
+      document.getElementById('pinMenuText').textContent = isPinned ? 'Открепить' : 'Закрепить';
+
+      let leftPos = e.clientX - 200;
+      if (leftPos < 10) leftPos = 10;
+      contextMenu.style.left = leftPos + 'px';
+      contextMenu.style.top = e.clientY + 'px';
+      contextMenu.classList.add('active');
+    });
+
+    function addReaction(emoji) {
+      if (!contextTargetMsg) return;
+      playClick();
+      if (!contextTargetMsg.reactions) contextTargetMsg.reactions = {};
+
+      // Если пользователь уже ставил ЭТУ реакцию — убираем её (toggle off)
+      if (contextTargetMsg.reactions[emoji] && contextTargetMsg.reactions[emoji].includes(myProfile.name)) {
+        contextTargetMsg.reactions[emoji] = contextTargetMsg.reactions[emoji].filter(u => u !== myProfile.name);
+        if (contextTargetMsg.reactions[emoji].length === 0) delete contextTargetMsg.reactions[emoji];
+      } else {
+        // Лимит 1 реакция на сообщение: убираем пользователя из ВСЕХ других реакций
+        Object.keys(contextTargetMsg.reactions).forEach(key => {
+          contextTargetMsg.reactions[key] = contextTargetMsg.reactions[key].filter(u => u !== myProfile.name);
+          if (contextTargetMsg.reactions[key].length === 0) delete contextTargetMsg.reactions[key];
+        });
+        // Добавляем новую реакцию
+        if (!contextTargetMsg.reactions[emoji]) contextTargetMsg.reactions[emoji] = [];
+        contextTargetMsg.reactions[emoji].push(myProfile.name);
+      }
+
+      contextMenu.classList.remove('active');
+      liveBackend.persistMessage(activeId, contextTargetMsg);
+      renderChat();
+    }
+
+    // === NEW: PIN MESSAGE ===
+    function actionPin() {
+      if (!contextTargetMsg) return;
+      playClick();
+      if (pinnedMessages[activeId] === contextTargetMsg.id) {
+        delete pinnedMessages[activeId];
+      } else {
+        pinnedMessages[activeId] = contextTargetMsg.id;
+      }
+      const pinnedContact = contacts.find(x => x.id === activeId);
+      if (pinnedContact) {
+        pinnedContact.pinned = pinnedMessages[activeId] || null;
+        liveBackend.updateContact(pinnedContact);
+      }
+      contextMenu.classList.remove('active');
+      renderChat();
+    }
+
+    function unpinMessage() {
+      playClick();
+      delete pinnedMessages[activeId];
+      const pinnedContact = contacts.find(x => x.id === activeId);
+      if (pinnedContact) {
+        pinnedContact.pinned = null;
+        liveBackend.updateContact(pinnedContact);
+      }
+      renderChat();
+    }
+    function scrollToMessage(msgId) {
+      playClick();
+      const msgEl = messagesEl.querySelector(`.msg[data-id="${msgId}"]`);
+      if (!msgEl) return;
+      msgEl.scrollIntoView({behavior: 'smooth', block: 'center'});
+      msgEl.classList.remove('highlight-flash');
+      void msgEl.offsetWidth; // перезапуск анимации
+      msgEl.classList.add('highlight-flash');
+      setTimeout(() => msgEl.classList.remove('highlight-flash'), 1300);
+    }
+    function renderPinnedBanner() {
+      if (pinnedMessages[activeId]) {
+        const msg = threads[activeId].find(m => m.id === pinnedMessages[activeId]);
+        if (msg) {
+          let text = msg.text || 'Медиафайл';
+          if (msg.type === 'poll') text = 'Опрос';
+          if (msg.type === 'location') text = 'Геолокация';
+          pinnedContent.innerHTML = `<b>${msg.author || contacts.find(x => x.id === activeId).name}:</b> ${text}`;
+          pinnedContent.onclick = () => scrollToMessage(msg.id);
+          pinnedContent.style.cursor = 'pointer';
+          pinnedBanner.classList.add('active');
+          return;
+        }
+      }
+      pinnedBanner.classList.remove('active');
+    }
+
+    // === NEW: MUTE/BLOCK ===
+    function toggleMute() {
+      if (!activeId) return;
+      playClick();
+      const c = contacts.find(x => x.id === activeId);
+      if (mutedContacts.has(activeId)) {
+        mutedContacts.delete(activeId);
+        document.getElementById('mute-btn').innerHTML = '🔇 Заглушить';
+      } else {
+        mutedContacts.add(activeId);
+        document.getElementById('mute-btn').innerHTML = '🔊 Включить звук';
+      }
+      if (c) {c.muted = mutedContacts.has(activeId); liveBackend.updateContact(c);}
+    }
+
+    function toggleBlock() {
+      if (!activeId) return;
+      playClick();
+      const c = contacts.find(x => x.id === activeId);
+      if (blockedContacts.has(activeId)) {
+        blockedContacts.delete(activeId);
+        document.getElementById('block-btn').innerHTML = '🚫 Заблокировать';
+        document.getElementById('block-btn').style.background = 'rgba(255,0,0,.1)';
+        document.getElementById('block-btn').style.color = '#c00';
+        document.getElementById('inputArea').style.display = 'flex';
+        blockedNotice.style.display = 'none';
+      } else {
+        blockedContacts.add(activeId);
+        document.getElementById('block-btn').innerHTML = '✅ Разблокировать';
+        document.getElementById('block-btn').style.background = 'rgba(0,150,0,.1)';
+        document.getElementById('block-btn').style.color = '#009000';
+        document.getElementById('inputArea').style.display = 'none';
+        blockedNotice.style.display = 'block';
+      }
+      if (c) {c.blocked = blockedContacts.has(activeId); liveBackend.updateContact(c);}
+      renderChat();
+    }
+
+    function actionReply() {
+      if (!contextTargetMsg) return; playClick(); replyToMsg = contextTargetMsg;
+      document.getElementById('replyName').textContent = contextTargetMsg.who === 'me' ? myProfile.name : (contextTargetMsg.author || contacts.find(x => x.id === activeId).name);
+      let text = contextTargetMsg.text || 'Медиафайл'; if (contextTargetMsg.type === 'poll') text = 'Опрос'; if (contextTargetMsg.type === 'location') text = 'Геолокация';
+      document.getElementById('replyText').textContent = text;
+      document.getElementById('replyBanner').classList.add('active'); inputEl.focus(); contextMenu.classList.remove('active');
+    }
+    function cancelReply() {replyToMsg = null; document.getElementById('replyBanner').classList.remove('active'); playClick();}
+
+    function actionForward() {
+      if (!contextTargetMsg) return; playClick(); contextMenu.classList.remove('active');
+      const list = document.getElementById('forward-contact-list'); list.innerHTML = '';
+      contacts.forEach(c => {
+        const div = document.createElement('div'); div.style.cssText = 'padding:10px;cursor:pointer;border-bottom:1px solid var(--border-dark);display:flex;align-items:center;gap:10px;transition:background .15s;';
+        div.innerHTML = `<div class="contact-avatar-container">${renderAvatar(c.avatar)}</div><div style="font-weight:bold;">${c.name}</div>`;
+        div.onmouseover = () => div.style.background = 'var(--tg-hover)';
+        div.onmouseout = () => div.style.background = '';
+        div.onclick = () => forwardTo(c.id); list.appendChild(div);
+      });
+      document.getElementById('modal-forward').classList.add('active');
+    }
+    function forwardTo(contactId) {
+      if (!contextTargetMsg) return; playClick(); if (!threads[contactId]) threads[contactId] = [];
+      const forwardedMsg = JSON.parse(JSON.stringify(contextTargetMsg));
+      forwardedMsg.id = liveBackend.newId(); forwardedMsg.time = getNowTime(); forwardedMsg.who = 'me';
+      forwardedMsg.forwardedFrom = contextTargetMsg.author || contacts.find(x => x.id === activeId).name;
+      closeModal('modal-forward');
+      liveBackend.enqueueMessage(contactId, forwardedMsg);
+    }
+
+    function actionSelect() {
+      if (!contextTargetMsg) return; playClick(); isSelectMode = true; selectedMsgs.clear();
+      selectedMsgs.add(contextTargetMsg.id); document.getElementById('selectToolbar').classList.add('active');
+      document.getElementById('selectedCount').textContent = `Выбрано: ${selectedMsgs.size}`;
+      contextMenu.classList.remove('active'); renderChat();
+    }
+    function closeSelectMode() {playClick(); isSelectMode = false; selectedMsgs.clear(); document.getElementById('selectToolbar').classList.remove('active'); renderChat();}
+    function toggleSelectMsg(msgId) {
+      if (!isSelectMode) return; if (selectedMsgs.has(msgId)) selectedMsgs.delete(msgId); else selectedMsgs.add(msgId);
+      document.getElementById('selectedCount').textContent = `Выбрано: ${selectedMsgs.size}`; renderChat();
+    }
+    function deleteSelected() {
+      if (selectedMsgs.size === 0) return; if (!confirm(`Удалить ${selectedMsgs.size} сообщений?`)) return;
+      playTrashSound();
+      selectedMsgs.forEach(id => liveBackend.deleteMessage(id));
+      threads[activeId] = threads[activeId].filter(m => !selectedMsgs.has(m.id)); closeSelectMode();
+    }
+    function forwardSelected() {
+      if (selectedMsgs.size === 0) return; playClick();
+      const list = document.getElementById('forward-contact-list'); list.innerHTML = '';
+      contacts.forEach(c => {
+        const div = document.createElement('div'); div.style.cssText = 'padding:10px;cursor:pointer;border-bottom:1px solid var(--border-dark);display:flex;align-items:center;gap:10px;';
+        div.innerHTML = `<div class="contact-avatar-container">${renderAvatar(c.avatar)}</div><div style="font-weight:bold;">${c.name}</div>`;
+        div.onclick = () => {
+          if (!threads[c.id]) threads[c.id] = [];
+          selectedMsgs.forEach(id => {
+            const msg = threads[activeId].find(m => m.id === id);
+            if (msg) {
+              const fwd = JSON.parse(JSON.stringify(msg));
+              fwd.id = liveBackend.newId(); fwd.time = getNowTime(); fwd.who = 'me';
+              liveBackend.enqueueMessage(c.id, fwd);
+            }
+          });
+          closeModal('modal-forward'); closeSelectMode();
+        };
+        list.appendChild(div);
+      });
+      document.getElementById('modal-forward').classList.add('active');
+    }
+    function actionDelete() {
+      if (!contextTargetMsg) return; playClick();
+      const c = contacts.find(x => x.id === activeId); const isAdmin = c.isGroup && c.admin === myProfile.name;
+      if (contextTargetMsg.who !== 'me' && !isAdmin) {alert('Вы можете удалять только свои сообщения!'); contextMenu.classList.remove('active'); return;}
+      if (!confirm('Удалить это сообщение?')) return; playTrashSound();
+      liveBackend.deleteMessage(contextTargetMsg.id);
+      threads[activeId] = threads[activeId].filter(m => m.id !== contextTargetMsg.id); renderChat(); contextMenu.classList.remove('active');
+    }
+
+    function promoteMember(groupId, memberName) {
+      playClick(); const g = contacts.find(x => x.id === groupId); if (!g) return;
+      g.admin = memberName; liveBackend.updateContact(g);
+      alert(`${memberName} теперь администратор группы.`); toggleContactProfile({stopPropagation: () => { }});
+    }
+    function kickMember(groupId, memberName) {
+      if (!confirm(`Исключить ${memberName} из группы?`)) return; playTrashSound();
+      const g = contacts.find(x => x.id === groupId); if (!g) return;
+      g.members = g.members.filter(name => name !== memberName); liveBackend.updateContact(g);
+      renderChat(); toggleContactProfile({stopPropagation: () => { }});
+    }
+
+    inputEl.addEventListener('keydown', e => {if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) playTypeSound();});
+
+    // === NEW: RENDER CONTACTS WITH UNREAD BADGE ===

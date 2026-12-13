@@ -1,0 +1,865 @@
+/**
+ * Live Messenger — Supabase backend adapter.
+ *
+ * Работает в двух режимах:
+ *   1. Supabase настроен (js/config.js) — аккаунты, профили, контакты, чаты,
+ *      сообщения и истории хранятся в Postgres, сообщения приходят по Realtime.
+ *   2. Supabase не настроен — приложение полностью работает на localStorage,
+ *      как и раньше (удобно для демо и офлайн-разработки).
+ */
+window.liveBackend = (function () {
+  'use strict';
+
+  const cfg = window.LIVE_SUPABASE || {};
+  const configured = Boolean(
+    cfg.url && cfg.anonKey &&
+    !String(cfg.url).includes('YOUR-PROJECT') &&
+    !String(cfg.anonKey).includes('YOUR-ANON')
+  );
+
+  let client = null;
+  let authSession = null;
+  let currentProfile = null;
+  let channel = null;
+  let reloadTimer = null;
+
+  if (configured && window.supabase && window.supabase.createClient) {
+    client = window.supabase.createClient(cfg.url, cfg.anonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
+  }
+
+  function isConfigured() { return configured; }
+  function isReady() { return Boolean(client && authSession); }
+  function uid() { return authSession && authSession.user ? authSession.user.id : null; }
+
+  function newId() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
+  function loginKeyToEmail(loginKey) {
+    const bytes = new TextEncoder().encode(String(loginKey).trim().toLowerCase());
+    let hex = '';
+    bytes.forEach(b => { hex += b.toString(16).padStart(2, '0'); });
+    return hex + '@live-messenger.local';
+  }
+
+  function timeFromTs(ts) {
+    const d = ts ? new Date(ts) : new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function translateError(message) {
+    if (!message) return 'Неизвестная ошибка Supabase';
+    const m = message.toLowerCase();
+    if (m.includes('invalid login credentials')) return 'Неверный логин или пароль';
+    if (m.includes('user already registered')) return 'Аккаунт с таким логином уже существует';
+    if (m.includes('duplicate key') && m.includes('username')) return 'Этот username уже занят';
+    if (m.includes('duplicate key') && m.includes('login_key')) return 'Аккаунт с таким логином уже существует';
+    if (m.includes('email not confirmed')) return 'Email не подтверждён. Отключите подтверждение email в Supabase → Authentication → Providers → Email.';
+    if (m.includes('password should be at least')) return 'Пароль должен быть не менее 6 символов';
+    if (m.includes('failed to fetch') || m.includes('networkerror')) return 'Нет связи с Supabase. Проверьте интернет и URL проекта.';
+    return message;
+  }
+
+  function mapProfile(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      loginKey: row.login_key,
+      username: row.username,
+      name: row.display_name,
+      displayName: row.display_name,
+      phone: row.phone || '+7 (000) 000-00-00',
+      avatar: row.avatar || (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : ''),
+      role: row.role || 'User',
+      bio: row.bio || '',
+      status: row.status || 'online',
+      lastUsernameChange: Number(row.last_username_change || 0)
+    };
+  }
+
+  function profileRow(profile, userId) {
+    return {
+      id: userId,
+      login_key: profile.loginKey,
+      username: profile.username,
+      display_name: profile.name || profile.displayName || profile.username,
+      phone: profile.phone || null,
+      avatar: profile.avatar || null,
+      role: profile.role || 'User',
+      bio: profile.bio || '',
+      status: profile.status || 'online',
+      last_username_change: Number(profile.lastUsernameChange || 0)
+    };
+  }
+
+  function mapContact(row) {
+    const pinned = row.pinned_message_id || null;
+    return {
+      id: row.id,
+      conversationId: row.conversation_id,
+      peerId: row.peer_id,
+      name: row.name,
+      phone: row.phone || '',
+      username: row.username || '',
+      avatar: row.avatar || (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : ''),
+      status: row.status || 'online',
+      role: row.role || 'User',
+      bio: row.bio || '',
+      isGroup: Boolean(row.is_group),
+      members: Array.isArray(row.members) ? row.members : [],
+      admin: row.admin || '',
+      archived: Boolean(row.archived),
+      muted: Boolean(row.muted),
+      blocked: Boolean(row.blocked),
+      pinned: pinned
+    };
+  }
+
+  function mapMessage(row) {
+    // Владелец сообщения определяется только по sender_id: колонка who
+    // записывается относительно отправителя и в общем чате не годится.
+    const mine = row.sender_id === uid();
+    const poll = row.poll && typeof row.poll === 'object' ? row.poll : null;
+    const msg = {
+      id: row.id,
+      who: mine ? 'me' : 'them',
+      author: row.author || '',
+      text: row.body || '',
+      time: timeFromTs(row.created_at),
+      type: row.type || 'text',
+      media: row.media || undefined,
+      filename: row.filename || undefined,
+      locationData: row.location_data || undefined,
+      replyTo: row.reply_to || undefined,
+      forwardedFrom: row.forwarded_from || undefined,
+      reactions: row.reactions && typeof row.reactions === 'object' ? row.reactions : {},
+      read: Boolean(row.read),
+      createdAt: row.created_at
+    };
+    if (poll) {
+      msg.question = poll.question;
+      msg.options = poll.options || [];
+      msg.isAnonymous = Boolean(poll.isAnonymous);
+      msg.voted = Boolean(poll.voted);
+      msg.myVote = poll.myVote == null ? null : poll.myVote;
+      // Голос хранится в общем сообщении, поэтому для неанонимных опросов
+      // вычисляем выбор текущего пользователя по списку проголосовавших.
+      if (!msg.isAnonymous && typeof myProfile !== 'undefined' && myProfile.name) {
+        const idx = msg.options.findIndex(o => Array.isArray(o.voters) &&
+          o.voters.some(v => v && v.name === myProfile.name));
+        msg.voted = idx >= 0;
+        msg.myVote = idx >= 0 ? idx : null;
+      }
+    }
+    return msg;
+  }
+
+  function messageRow(convId, msg, myName) {
+    return {
+      id: msg.id,
+      conversation_id: convId,
+      sender_id: uid(),
+      author: myName,
+      who: 'me',
+      body: msg.text || '',
+      type: msg.type || 'text',
+      media: msg.media || null,
+      filename: msg.filename || null,
+      location_data: msg.locationData || null,
+      poll: msg.type === 'poll' ? {
+        question: msg.question,
+        options: msg.options || [],
+        isAnonymous: Boolean(msg.isAnonymous),
+        voted: Boolean(msg.voted),
+        myVote: msg.myVote == null ? null : msg.myVote
+      } : null,
+      reply_to: msg.replyTo || null,
+      forwarded_from: msg.forwardedFrom || null,
+      reactions: msg.reactions || {},
+      read: Boolean(msg.read)
+    };
+  }
+
+  function applyProfile(row) {
+    currentProfile = typeof row === 'string' ? null : row;
+    const p = mapProfile(currentProfile);
+    if (!p || typeof myProfile === 'undefined') return p;
+    myProfile.id = p.id;
+    myProfile.loginKey = p.loginKey;
+    myProfile.username = p.username;
+    myProfile.name = p.name;
+    myProfile.phone = p.phone;
+    myProfile.avatar = p.avatar;
+    myProfile.role = p.role;
+    myProfile.bio = p.bio;
+    myProfile.status = p.status;
+    myProfile.lastUsernameChange = p.lastUsernameChange;
+    return p;
+  }
+
+  async function ensureProfile(user, extra) {
+    if (!client || !user) return null;
+    const { data: existing, error } = await client
+      .from('profiles').select('*').eq('id', user.id).maybeSingle();
+    if (error && error.code !== 'PGRST116') console.warn('profiles select', error);
+    if (existing) return existing;
+    const meta = Object.assign({}, user.user_metadata || {}, extra || {});
+    const row = {
+      id: user.id,
+      login_key: meta.login_key || user.email || user.id,
+      username: meta.username || String(user.email || 'user').split('@')[0],
+      display_name: meta.display_name || meta.name || meta.username || 'User',
+      phone: meta.phone || null,
+      avatar: meta.avatar || null,
+      role: meta.role || 'User',
+      bio: meta.bio || '',
+      status: meta.status || 'online',
+      last_username_change: Number(meta.last_username_change || 0)
+    };
+    const { data, error: upsertError } = await client
+      .from('profiles').upsert(row, { onConflict: 'id' }).select().single();
+    if (upsertError) {
+      // Профиль мог уже создать триггер on_auth_user_created — тогда просто
+      // перечитываем строку вместо падения регистрации.
+      if (upsertError.code === '23505' || upsertError.status === 409) {
+        const { data: again } = await client
+          .from('profiles').select('*').eq('id', user.id).maybeSingle();
+        if (again) return again;
+      }
+      throw upsertError;
+    }
+    return data;
+  }
+
+  async function signUp(info) {
+    if (!client) return { ok: false, error: 'Supabase не настроен' };
+    const email = loginKeyToEmail(info.loginKey);
+    const { data, error } = await client.auth.signUp({
+      email,
+      password: info.password,
+      options: {
+        data: {
+          login_key: info.loginKey,
+          username: info.username,
+          display_name: info.displayName || info.name || info.username,
+          phone: info.phone || null,
+          avatar: info.avatar || null,
+          role: info.role || 'User',
+          bio: info.bio || '',
+          status: info.status || 'online',
+          last_username_change: Number(info.lastUsernameChange || Date.now())
+        }
+      }
+    });
+    if (error) return { ok: false, error: translateError(error.message) };
+    if (!data.session) {
+      return {
+        ok: false,
+        error: 'Supabase требует подтверждение email. Отключите Confirm email в Authentication → Providers → Email и попробуйте снова.'
+      };
+    }
+    authSession = data.session;
+    if (client.realtime && client.realtime.setAuth) client.realtime.setAuth(authSession.access_token);
+    let profile = null;
+    try {
+      profile = await ensureProfile(data.user, {
+        login_key: info.loginKey,
+        username: info.username,
+        display_name: info.displayName || info.name || info.username,
+        phone: info.phone,
+        avatar: info.avatar,
+        role: info.role,
+        bio: info.bio,
+        status: info.status,
+        last_username_change: info.lastUsernameChange || Date.now()
+      });
+      applyProfile(profile);
+      await loadAppData();
+    } catch (e) {
+      return { ok: false, error: translateError(e.message) };
+    }
+    return { ok: true, profile: mapProfile(profile) };
+  }
+
+  async function signIn(loginKey, password) {
+    if (!client) return { ok: false, error: 'Supabase не настроен' };
+    let email = loginKeyToEmail(loginKey);
+    let resolvedKey = null;
+
+    // Аккаунт мог быть создан по телефону или через GitHub, а вход выполняется
+    // по username. Сначала находим сохранённый login_key, чтобы не делать
+    // заведомо неудачную попытку входа.
+    try {
+      const { data: resolved } = await client.rpc('resolve_login_key', { login: loginKey });
+      if (resolved) {
+        resolvedKey = resolved;
+        email = loginKeyToEmail(resolved);
+      }
+    } catch (e) {
+      console.warn('resolve_login_key', e);
+    }
+
+    let { data, error } = await client.auth.signInWithPassword({ email, password });
+
+    // На случай, если RPC недоступен — пробуем исходный вариант.
+    if (error && resolvedKey && /invalid login credentials/i.test(error.message || '')) {
+      const rawEmail = loginKeyToEmail(loginKey);
+      if (rawEmail !== email) {
+        ({ data, error } = await client.auth.signInWithPassword({ email: rawEmail, password }));
+      }
+    }
+    if (error) return { ok: false, error: translateError(error.message) };
+    authSession = data.session;
+    if (client.realtime && client.realtime.setAuth) client.realtime.setAuth(authSession.access_token);
+    let profile = null;
+    try {
+      profile = await ensureProfile(data.user);
+      applyProfile(profile);
+      await loadAppData();
+    } catch (e) {
+      return { ok: false, error: translateError(e.message) };
+    }
+    return { ok: true, profile: mapProfile(profile) };
+  }
+
+  async function afterLogin() {
+    if (!client) return null;
+    const { data } = await client.auth.getSession();
+    authSession = data && data.session ? data.session : null;
+    if (!authSession) return null;
+    if (client.realtime && client.realtime.setAuth) client.realtime.setAuth(authSession.access_token);
+    const row = await ensureProfile(authSession.user);
+    // Синхронизируем профиль ДО загрузки данных: от myProfile.name зависит
+    // разметка опросов и реакций.
+    applyProfile(row);
+    await loadAppData();
+    subscribe();
+    return mapProfile(row);
+  }
+
+  async function restoreSession() {
+    if (!client) return null;
+    try {
+      const { data } = await client.auth.getSession();
+      authSession = data && data.session ? data.session : null;
+      if (!authSession) return null;
+      const p = await afterLogin();
+      return p;
+    } catch (e) {
+      console.warn('restoreSession', e);
+      return null;
+    }
+  }
+
+  async function signOut() {
+    if (channel && client) { client.removeChannel(channel); channel = null; }
+    authSession = null;
+    currentProfile = null;
+    if (client) await client.auth.signOut().catch(() => { });
+  }
+
+  async function updateProfile(patch) {
+    if (!isReady()) return { ok: false, error: 'Supabase не подключён' };
+    const row = {};
+    if (patch.name !== undefined) row.display_name = patch.name;
+    if (patch.username !== undefined) row.username = patch.username;
+    if (patch.phone !== undefined) row.phone = patch.phone;
+    if (patch.avatar !== undefined) row.avatar = patch.avatar;
+    if (patch.role !== undefined) row.role = patch.role;
+    if (patch.bio !== undefined) row.bio = patch.bio;
+    if (patch.status !== undefined) row.status = patch.status;
+    if (patch.lastUsernameChange !== undefined) row.last_username_change = patch.lastUsernameChange;
+    const { data, error } = await client.from('profiles').update(row).eq('id', uid()).select().single();
+    if (error) return { ok: false, error: translateError(error.message) };
+    currentProfile = data;
+    return { ok: true, profile: mapProfile(data) };
+  }
+
+  async function findProfile(query) {
+    if (!isReady()) return null;
+    let q = String(query || '').trim();
+    if (q.startsWith('@')) q = q.slice(1);
+    if (!q) return null;
+    const { data: byUsername } = await client.from('profiles').select('*').eq('username', q).maybeSingle();
+    if (byUsername) return mapProfile(byUsername);
+    const { data: byPhone } = await client.from('profiles').select('*').eq('phone', q).maybeSingle();
+    if (byPhone) return mapProfile(byPhone);
+    return null;
+  }
+
+  async function loadAppData() {
+    if (!isReady()) return;
+    const me = uid();
+    const botContact = (typeof contacts !== 'undefined') ? contacts.find(c => c.id === botId) : null;
+    const botThread = (typeof threads !== 'undefined') ? threads[botId] : null;
+
+    const { data: contactRows, error: contactsError } = await client
+      .from('contacts').select('*').eq('owner_id', me).order('created_at', { ascending: true });
+    if (contactsError) throw contactsError;
+
+    const { data: memberships, error: memberError } = await client
+      .from('conversation_members').select('conversation_id').eq('user_id', me);
+    if (memberError) throw memberError;
+
+    const convIds = (memberships || []).map(m => m.conversation_id);
+    let conversations = [];
+    let allMembers = [];
+    let profilesById = {};
+    if (convIds.length) {
+      const { data: convRows } = await client.from('conversations').select('*').in('id', convIds);
+      conversations = convRows || [];
+      const { data: memberRows } = await client
+        .from('conversation_members').select('conversation_id,user_id').in('conversation_id', convIds);
+      allMembers = memberRows || [];
+      const profileIds = Array.from(new Set(allMembers.map(m => m.user_id)));
+      if (profileIds.length) {
+        const { data: profileRows } = await client.from('profiles').select('*').in('id', profileIds);
+        (profileRows || []).forEach(p => { profilesById[p.id] = p; });
+      }
+    }
+
+    let rows = contactRows || [];
+    const byConversation = {};
+    rows.forEach(r => { if (r.conversation_id) byConversation[r.conversation_id] = r; });
+
+    // Для каждого диалога, в котором мы состоим, но которого ещё нет в адресной
+    // книге (например, собеседник написал первым), создаём контакт.
+    const missing = [];
+    conversations.forEach(conv => {
+      if (byConversation[conv.id]) return;
+      const members = allMembers.filter(m => m.conversation_id === conv.id);
+      const peerMember = members.find(m => m.user_id !== me);
+      const peer = peerMember ? profilesById[peerMember.user_id] : null;
+      const admin = conv.admin_id ? profilesById[conv.admin_id] : null;
+      if (conv.is_group) {
+        missing.push({
+          id: newId(),
+          owner_id: me,
+          conversation_id: conv.id,
+          peer_id: null,
+          name: conv.title || 'Группа',
+          phone: 'Group Chat',
+          username: '',
+          avatar: conv.avatar || (typeof defaultGroupAvatar !== 'undefined' ? defaultGroupAvatar : null),
+          status: 'online',
+          role: 'Group Chat',
+          bio: '',
+          is_group: true,
+          members: members.map(m => (profilesById[m.user_id] || {}).display_name || 'User'),
+          admin: admin ? admin.display_name : '',
+          archived: false, muted: false, blocked: false
+        });
+      } else if (peer) {
+        missing.push({
+          id: newId(),
+          owner_id: me,
+          conversation_id: conv.id,
+          peer_id: peer.id,
+          name: peer.display_name || peer.username || 'User',
+          phone: peer.phone || '',
+          username: peer.username || '',
+          avatar: peer.avatar || (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : null),
+          status: peer.status || 'online',
+          role: peer.role || 'User',
+          bio: peer.bio || '',
+          is_group: false,
+          members: [],
+          admin: '',
+          archived: false, muted: false, blocked: false
+        });
+      }
+    });
+    if (missing.length) {
+      const { data: inserted, error } = await client.from('contacts').insert(missing).select();
+      if (error) console.warn('contacts auto-create', error);
+      else rows = rows.concat(inserted || []);
+    }
+
+    const { data: messageRows } = await client
+      .from('messages').select('*').in('conversation_id', convIds.length ? convIds : ['00000000-0000-0000-0000-000000000000'])
+      .order('created_at', { ascending: true });
+
+    const newContacts = rows.map(mapContact);
+    const newThreads = {};
+    newContacts.forEach(c => { newThreads[c.id] = []; });
+    (messageRows || []).forEach(row => {
+      const c = newContacts.find(x => x.conversationId === row.conversation_id);
+      if (c) newThreads[c.id].push(mapMessage(row));
+    });
+
+    if (botContact) {
+      if (!newContacts.find(c => c.id === botId)) newContacts.unshift(botContact);
+      newThreads[botId] = botThread || [];
+    }
+
+    if (typeof contacts !== 'undefined') {
+      contacts.length = 0;
+      newContacts.forEach(c => contacts.push(c));
+    }
+    if (typeof threads !== 'undefined') {
+      Object.keys(threads).forEach(k => delete threads[k]);
+      Object.keys(newThreads).forEach(k => { threads[k] = newThreads[k]; });
+    }
+
+    if (typeof mutedContacts !== 'undefined') {
+      mutedContacts.clear();
+      newContacts.forEach(c => { if (c.muted) mutedContacts.add(c.id); });
+    }
+    if (typeof blockedContacts !== 'undefined') {
+      blockedContacts.clear();
+      newContacts.forEach(c => { if (c.blocked) blockedContacts.add(c.id); });
+    }
+    if (typeof archivedContacts !== 'undefined') {
+      archivedContacts.clear();
+      newContacts.forEach(c => { if (c.archived) archivedContacts.add(c.id); });
+    }
+    if (typeof pinnedMessages !== 'undefined') {
+      Object.keys(pinnedMessages).forEach(k => delete pinnedMessages[k]);
+      newContacts.forEach(c => { if (c.pinned) pinnedMessages[c.id] = c.pinned; });
+    }
+
+    await loadStories();
+    if (typeof renderContacts === 'function') renderContacts();
+    if (typeof renderChat === 'function') renderChat();
+    if (typeof renderStories === 'function') renderStories();
+  }
+
+  async function loadStories() {
+    if (!isReady() || typeof stories === 'undefined') return;
+    const { data } = await client.from('stories').select('*')
+      .gt('expires_at', new Date().toISOString())
+      .order('created_at', { ascending: false });
+    stories.length = 0;
+    (data || []).forEach(s => {
+      stories.push({
+        id: s.id,
+        username: s.username || s.author,
+        author: s.author,
+        avatar: s.avatar,
+        content: s.content || '',
+        image: s.image || null,
+        timestamp: new Date(s.created_at).getTime()
+      });
+    });
+  }
+
+  async function addContact(phoneOrUsername) {
+    if (!isReady()) return { ok: false, error: 'Supabase не подключён' };
+    const found = await findProfile(phoneOrUsername);
+    if (!found) return { ok: false, error: 'Пользователь не найден' };
+    if (found.id === uid()) return { ok: false, error: 'Это ваш собственный аккаунт' };
+
+    const already = contacts.find(c => c.peerId === found.id && !c.isGroup);
+    if (already) return { ok: true, contact: already, existing: true };
+
+    const { data: convId, error: rpcError } = await client
+      .rpc('get_or_create_direct_conversation', { peer: found.id });
+    if (rpcError) return { ok: false, error: translateError(rpcError.message) };
+
+    const contact = {
+      id: newId(),
+      conversationId: convId,
+      peerId: found.id,
+      name: found.name,
+      phone: found.phone || phoneOrUsername,
+      username: found.username || '',
+      avatar: found.avatar || defaultAvatarUrl,
+      status: found.status || 'online',
+      role: found.role || 'User',
+      bio: found.bio || '',
+      isGroup: false,
+      members: [],
+      admin: ''
+    };
+    const row = {
+      id: contact.id,
+      owner_id: uid(),
+      conversation_id: convId,
+      peer_id: found.id,
+      name: contact.name,
+      phone: contact.phone,
+      username: contact.username,
+      avatar: contact.avatar,
+      status: contact.status,
+      role: contact.role,
+      bio: contact.bio,
+      is_group: false,
+      members: [],
+      admin: null
+    };
+    const { error } = await client.from('contacts').insert(row);
+    if (error) return { ok: false, error: translateError(error.message) };
+    return { ok: true, contact };
+  }
+
+  async function createGroup(name, memberIds, memberNames) {
+    if (!isReady()) return { ok: false, error: 'Supabase не подключён' };
+    const ids = Array.from(new Set((memberIds || []).filter(Boolean)));
+    const { data: convId, error } = await client.rpc('create_group_conversation', {
+      title: name,
+      member_ids: ids
+    });
+    if (error) return { ok: false, error: translateError(error.message) };
+    const members = (memberNames || []).slice();
+    if (typeof myProfile !== 'undefined' && !members.includes(myProfile.name)) members.push(myProfile.name);
+    const contact = {
+      id: newId(),
+      conversationId: convId,
+      peerId: null,
+      name,
+      phone: 'Group Chat',
+      username: '',
+      avatar: defaultGroupAvatar,
+      status: 'online',
+      role: 'Group Chat',
+      bio: '',
+      isGroup: true,
+      members,
+      admin: myProfile.name
+    };
+    const row = {
+      id: contact.id,
+      owner_id: uid(),
+      conversation_id: convId,
+      peer_id: null,
+      name,
+      phone: 'Group Chat',
+      username: '',
+      avatar: contact.avatar,
+      status: 'online',
+      role: 'Group Chat',
+      bio: '',
+      is_group: true,
+      members,
+      admin: myProfile.name,
+      archived: false, muted: false, blocked: false
+    };
+    const { error: insertError } = await client.from('contacts').insert(row);
+    if (insertError) return { ok: false, error: translateError(insertError.message) };
+    return { ok: true, contact };
+  }
+
+  async function updateContact(contact) {
+    if (!isReady() || !contact) return;
+    const row = {
+      name: contact.name,
+      phone: contact.phone || '',
+      username: contact.username || '',
+      avatar: contact.avatar || null,
+      status: contact.status || 'online',
+      role: contact.role || 'User',
+      bio: contact.bio || '',
+      is_group: Boolean(contact.isGroup),
+      members: contact.members || [],
+      admin: contact.admin || null,
+      archived: Boolean(contact.archived),
+      muted: Boolean(contact.muted),
+      blocked: Boolean(contact.blocked),
+      pinned_message_id: contact.pinned || null
+    };
+    const { error } = await client.from('contacts').update(row).eq('id', contact.id).eq('owner_id', uid());
+    if (error) console.warn('updateContact', error);
+  }
+
+  async function deleteContact(contactId) {
+    if (!isReady()) return;
+    const { error } = await client.from('contacts').delete().eq('id', contactId).eq('owner_id', uid());
+    if (error) console.warn('deleteContact', error);
+  }
+
+  function enqueueMessage(contactId, msgObj) {
+    if (typeof threads === 'undefined') return;
+    if (!threads[contactId]) threads[contactId] = [];
+    threads[contactId].push(msgObj);
+    if (typeof lastSentMsgId !== 'undefined') lastSentMsgId = msgObj.id;
+    if (typeof renderChat === 'function') renderChat();
+    if (contactId === botId) {
+      if (typeof triggerBotResponse === 'function') triggerBotResponse();
+      return;
+    }
+    if (!isReady()) return;
+    const contact = contacts.find(c => c.id === contactId);
+    if (!contact || !contact.conversationId) return;
+    const row = messageRow(contact.conversationId, msgObj, myProfile.name);
+    client.from('messages').insert(row).then(({ error }) => {
+      if (error) console.error('sendMessage', error);
+    });
+  }
+
+  async function persistMessage(contactId, msgObj) {
+    if (!isReady() || !msgObj || !msgObj.id) return;
+    const row = {};
+    if (msgObj.type === 'poll') {
+      row.poll = {
+        question: msgObj.question,
+        options: msgObj.options || [],
+        isAnonymous: Boolean(msgObj.isAnonymous),
+        voted: Boolean(msgObj.voted),
+        myVote: msgObj.myVote == null ? null : msgObj.myVote
+      };
+    }
+    if (msgObj.reactions) row.reactions = msgObj.reactions;
+    if (msgObj.read !== undefined) row.read = Boolean(msgObj.read);
+    if (!Object.keys(row).length) return;
+    const { error } = await client.from('messages').update(row).eq('id', msgObj.id);
+    if (error) console.warn('persistMessage', error);
+  }
+
+  async function deleteMessage(id) {
+    if (!isReady() || !id) return;
+    const { error } = await client.from('messages').delete().eq('id', id);
+    if (error) console.warn('deleteMessage', error);
+  }
+
+  async function markRead(contact) {
+    if (!isReady() || !contact || !contact.conversationId) return;
+    contact.messagesRead = true;
+    const { error } = await client.from('messages').update({ read: true })
+      .eq('conversation_id', contact.conversationId).neq('sender_id', uid());
+    if (error) console.warn('markRead', error);
+  }
+
+  async function insertStory(story) {
+    if (!isReady()) return;
+    const { error } = await client.from('stories').insert({
+      id: story.id,
+      user_id: uid(),
+      username: story.username,
+      author: story.author,
+      avatar: story.avatar,
+      content: story.content || '',
+      image: story.image || null,
+      created_at: new Date(story.timestamp || Date.now()).toISOString(),
+      expires_at: new Date((story.timestamp || Date.now()) + 24 * 60 * 60 * 1000).toISOString()
+    });
+    if (error) console.warn('insertStory', error);
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl).split(',');
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'application/octet-stream';
+    const bin = atob(parts[1] || '');
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  async function uploadBlob(blob, filename) {
+    if (!isReady() || !blob) return null;
+    const bucket = cfg.mediaBucket || 'media';
+    const safe = String(filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = uid() + '/' + newId() + '-' + safe;
+    const { error } = await client.storage.from(bucket).upload(path, blob, {
+      cacheControl: '3600', upsert: false, contentType: blob.type || 'application/octet-stream'
+    });
+    if (error) { console.warn('upload', error); return null; }
+    const { data } = client.storage.from(bucket).getPublicUrl(path);
+    return data ? data.publicUrl : null;
+  }
+
+  async function uploadFile(file) {
+    return uploadBlob(file, file && file.name);
+  }
+
+  async function uploadDataUrl(dataUrl, filename) {
+    try { return await uploadBlob(dataUrlToBlob(dataUrl), filename); }
+    catch (e) { console.warn('uploadDataUrl', e); return null; }
+  }
+
+  function scheduleReload() {
+    if (reloadTimer) clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => {
+      loadAppData().catch(e => console.warn('reload', e));
+    }, 400);
+  }
+
+  function subscribe() {
+    if (!client || !isReady()) return;
+    if (channel) { client.removeChannel(channel); channel = null; }
+    const me = uid();
+    channel = client.channel('live-messenger-' + me)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
+        handleIncoming(payload.new, false);
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, payload => {
+        handleIncoming(payload.new, true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'contacts', filter: 'owner_id=eq.' + me }, () => {
+        scheduleReload();
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversation_members', filter: 'user_id=eq.' + me }, () => {
+        scheduleReload();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, () => {
+        loadStories().then(() => { if (typeof renderStories === 'function') renderStories(); }).catch(() => { });
+      })
+      .subscribe();
+  }
+
+  function handleIncoming(row, isUpdate) {
+    if (!row || typeof contacts === 'undefined' || typeof threads === 'undefined') return;
+    const contact = contacts.find(c => c.conversationId === row.conversation_id);
+    if (!contact) { scheduleReload(); return; }
+    if (!threads[contact.id]) threads[contact.id] = [];
+    const incoming = mapMessage(row);
+    const idx = threads[contact.id].findIndex(m => m.id === row.id);
+    if (idx >= 0) {
+      threads[contact.id][idx] = Object.assign({}, threads[contact.id][idx], incoming);
+      if (typeof renderChat === 'function' && activeId === contact.id) renderChat();
+      return;
+    }
+    threads[contact.id].push(incoming);
+    if (!isUpdate) {
+      if (incoming.who === 'them') {
+        if (typeof mutedContacts === 'undefined' || !mutedContacts.has(contact.id)) {
+          if (typeof playIncomingSound === 'function') playIncomingSound();
+        }
+        if (typeof unreadCounts !== 'undefined' && activeId !== contact.id) {
+          unreadCounts[contact.id] = (unreadCounts[contact.id] || 0) + 1;
+          if (typeof renderContacts === 'function') renderContacts();
+        }
+      }
+    }
+    if (typeof activeId !== 'undefined' && activeId === contact.id) {
+      if (typeof renderChat === 'function') renderChat();
+      if (incoming.who === 'them' && typeof markRead === 'function') markRead(contact);
+    }
+  }
+
+  return {
+    isConfigured,
+    isReady,
+    client: () => client,
+    signUp,
+    signIn,
+    afterLogin,
+    restoreSession,
+    signOut,
+    applyProfile,
+    mapProfile,
+    updateProfile,
+    findProfile,
+    loadAppData,
+    loadStories,
+    addContact,
+    createGroup,
+    updateContact,
+    deleteContact,
+    enqueueMessage,
+    persistMessage,
+    deleteMessage,
+    markRead,
+    insertStory,
+    uploadFile,
+    uploadDataUrl,
+    newId,
+    subscribe
+  };
+})();
