@@ -23,7 +23,7 @@
 
         const subline = c.username ? `@${c.username} · ${pt}` : `📞 ${pt}`;
 
-        div.innerHTML = `<div class="contact-avatar-container" onclick="event.stopPropagation(); openDetailedProfile('${c.id}')">${ah}</div><div class="contact-info" onclick="event.stopPropagation(); selectContact('${c.id}')"><div class="contact-name">${c.name} ${badgeHtml}</div><div class="contact-phone">${subline}</div></div><div class="contact-status ${sc}"></div><div class="contact-actions"><div class="edit-contact-btn" title="Edit">✏️</div><div class="delete-btn" title="Delete">🗑️</div></div>`;
+        div.innerHTML = `<div class="contact-avatar-container" onclick="event.stopPropagation(); openFullProfile('${c.id}')">${ah}</div><div class="contact-info" onclick="event.stopPropagation(); selectContact('${c.id}')"><div class="contact-name">${c.name} ${badgeHtml}</div><div class="contact-phone">${subline}</div></div><div class="contact-status ${sc}"></div><div class="contact-actions"><div class="edit-contact-btn" title="Edit">✏️</div><div class="delete-btn" title="Delete">🗑️</div></div>`;
 
         if (c.id !== botId) {
           div.querySelector('.edit-contact-btn').onclick = e => {e.stopPropagation(); editContactFromList(c.id);};
@@ -85,6 +85,72 @@
       setTimeout(() => {
         toggleContactProfile({stopPropagation: () => { }});
       }, 50);
+    }
+
+    // Карточка профиля в стиле Telegram: большое фото, имя, @username,
+    // статус и данные. Открывается по клику на любой аватар.
+    let fullProfileContactId = null;
+
+    function escapeProfileText(value) {
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function openFullProfile(id) {
+      const c = contacts.find(x => x.id === id);
+      if (!c) return;
+      playClick();
+      fullProfileContactId = id;
+
+      const avatarEl = document.getElementById('up-avatar');
+      avatarEl.innerHTML = c.avatar
+        ? renderAvatar(c.avatar)
+        : `<img src="${defaultAvatarUrl}" alt="avatar">`;
+      document.getElementById('up-name').textContent = c.name || 'Без имени';
+
+      const usernameEl = document.getElementById('up-username');
+      if (c.isGroup) {
+        usernameEl.textContent = 'Групповой чат';
+      } else {
+        usernameEl.textContent = c.username ? '@' + c.username : '';
+      }
+
+      const statusEl = document.getElementById('up-status');
+      const statusMap = { online: 'в сети', away: 'отошёл', court: 'не беспокоить', busy: 'занят' };
+      if (c.isGroup) {
+        statusEl.textContent = `Участников: ${(c.members || []).length}`;
+      } else {
+        statusEl.textContent = statusMap[c.status] || c.mood || 'не в сети';
+      }
+
+      const rows = [];
+      if (c.isGroup) {
+        rows.push(['Тип', 'Групповой чат']);
+        rows.push(['Админ', c.admin || '—']);
+        rows.push(['Участники', (c.members || []).join(', ') || '—']);
+      } else {
+        if (c.phone) rows.push(['Телефон', privacySettings.phone === 'nobody' ? 'Скрыт' : c.phone]);
+        if (c.username) rows.push(['Username', '@' + c.username]);
+        if (c.role) rows.push(['Роль', c.role]);
+        rows.push(['Статус', statusMap[c.status] || c.status || '—']);
+        if (c.bio) rows.push(['О себе', c.bio]);
+      }
+      document.getElementById('up-rows').innerHTML = rows.map(([label, value]) =>
+        `<div class="up-row"><span class="up-label">${escapeProfileText(label)}</span>` +
+        `<span class="up-value">${escapeProfileText(value)}</span></div>`
+      ).join('');
+
+      const msgBtn = document.getElementById('up-message-btn');
+      msgBtn.textContent = c.isGroup ? '💬 Открыть чат' : '💬 Написать';
+
+      openModal('modal-user-profile');
+    }
+
+    function messageProfileTarget() {
+      const id = fullProfileContactId;
+      closeModal('modal-user-profile');
+      if (id) selectContact(id);
     }
 
     function triggerBotResponse() {

@@ -90,11 +90,13 @@ create table if not exists public.messages (
   reactions jsonb not null default '{}'::jsonb,
   read boolean not null default false,
   edited_at timestamptz,
+  duration integer,
   created_at timestamptz not null default now()
 );
 
--- Для баз, созданных до появления редактирования сообщений.
+-- Для баз, созданных до появления редактирования сообщений и голосовых.
 alter table public.messages add column if not exists edited_at timestamptz;
+alter table public.messages add column if not exists duration integer;
 
 -- ------------------------------------------------------------
 -- 5. Истории (24 часа)

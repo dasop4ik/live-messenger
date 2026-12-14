@@ -13,7 +13,7 @@
       let st = c.isGroup ? 'Group' : (c.status === 'court' ? 'In Court' : translations[currentLang].online);
       let ah = renderAvatar(c.avatar); if (privacySettings.avatar === 'nobody') ah = `<div style="font-size:16px;color:#ccc;">👤</div>`;
 
-      chatTitleEl.innerHTML = `<div class="contact-avatar-container" style="width:28px;height:28px;font-size:16px;cursor:pointer;" onclick="event.stopPropagation(); openDetailedProfile('${c.id}')" title="Открыть профиль">${ah}</div><span style="cursor:pointer;" onclick="toggleContactProfile(event)">${c.name}</span> <span>[${st}]</span>`;
+      chatTitleEl.innerHTML = `<div class="contact-avatar-container" style="width:28px;height:28px;font-size:16px;cursor:pointer;" onclick="event.stopPropagation(); openFullProfile('${c.id}')" title="Открыть профиль">${ah}</div><span style="cursor:pointer;" onclick="toggleContactProfile(event)">${c.name}</span> <span>[${st}]</span>`;
 
       viewContactProfileBtn.style.display = 'flex';
       if (callBtn) callBtn.style.display = 'flex';
@@ -59,7 +59,24 @@
 
         if (m.type === 'image') bubbleContent += `<img src="${m.media}" alt="image" onclick="openImageViewer(this.src)">`;
         else if (m.type === 'video') bubbleContent += `<video src="${m.media}" controls></video>`;
-        else if (m.type === 'audio') bubbleContent += `<audio src="${m.media}" controls></audio>`;
+        else if (m.type === 'audio') {
+          const durText = typeof formatVoiceTime === 'function'
+            ? formatVoiceTime(m.duration ? Math.round(m.duration) : 0) : '0:00';
+          bubbleContent += `<div class="voice-message">
+            <button type="button" class="voice-play" onclick="toggleVoicePlayback(this)" aria-label="Воспроизвести">
+              <svg class="vp-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              <svg class="vp-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+            </button>
+            <div class="voice-main">
+              <input type="range" class="voice-seek" min="0" max="1000" value="0" step="1" aria-label="Позиция записи">
+              <div class="voice-meta-row">
+                <span class="voice-time">0:00</span>
+                <span class="voice-duration">${durText}</span>
+              </div>
+              <audio preload="metadata" src="${m.media}"></audio>
+            </div>
+          </div>`;
+        }
         else if (m.type === 'file') bubbleContent += `<a href="${m.media}" download="${m.filename || 'file'}" class="file-attachment">📄 ${m.filename || 'Файл'}</a>`;
         else if (m.type === 'location') {
           bubbleContent += `
@@ -108,6 +125,7 @@
 
         const editedMark = m.editedAt ? ' <span class="edited-mark" title="Изменено">изм.</span>' : '';
         div.innerHTML = `<div class="msg-checkbox"></div><div class="msg-meta">${an} • ${m.time}${editedMark} ${readIcon}</div><div class="msg-bubble">${bubbleContent}</div>`;
+        if (m.type === 'audio' && typeof initVoiceMessage === 'function') initVoiceMessage(div);
 
         if (m.reactions && Object.keys(m.reactions).length > 0) {
           const reactionsDiv = document.createElement('div');

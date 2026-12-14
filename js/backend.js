@@ -144,6 +144,7 @@ window.liveBackend = (function () {
       reactions: row.reactions && typeof row.reactions === 'object' ? row.reactions : {},
       read: Boolean(row.read),
       editedAt: row.edited_at || null,
+      duration: row.duration || null,
       createdAt: row.created_at
     };
     if (poll) {
@@ -175,6 +176,7 @@ window.liveBackend = (function () {
       type: msg.type || 'text',
       media: msg.media || null,
       filename: msg.filename || null,
+      duration: msg.duration || null,
       location_data: msg.locationData || null,
       poll: msg.type === 'poll' ? {
         question: msg.question,

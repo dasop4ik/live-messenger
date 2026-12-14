@@ -59,7 +59,7 @@
     this.value = '';
   });
 
-    async function sendMedia(type, source, filename, contactId) {
+    async function sendMedia(type, source, filename, contactId, duration) {
       const targetId = contactId || activeId;
       if (!targetId) {alert('Выберите контакт!'); return;}
       if (blockedContacts.has(targetId)) {alert('Вы заблокировали пользователя!'); return;}
@@ -75,6 +75,7 @@
       }
       const msgObj = {who: 'me', text: '', time: getNowTime(), id: liveBackend.newId(), type: type, media: media, read: false};
       if (filename) msgObj.filename = filename;
+      if (duration) msgObj.duration = Math.round(duration);
       if (replyToMsg) {msgObj.replyTo = {id: replyToMsg.id, name: replyToMsg.author || contacts.find(x => x.id === targetId).name, text: replyToMsg.text || 'Медиа'}; cancelReply();}
       liveBackend.enqueueMessage(targetId, msgObj);
     }
@@ -84,6 +85,95 @@
       const m = Math.floor(sec / 60);
       const s = sec % 60;
       return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    // Кастомный плеер голосовых в стиле Telegram: круглая кнопка, длинный
+    // ползунок с прогрессом и временем.
+    function initVoiceMessage(root) {
+      const box = root.querySelector('.voice-message');
+      if (!box) return;
+      const audio = box.querySelector('audio');
+      const btn = box.querySelector('.voice-play');
+      const seek = box.querySelector('.voice-seek');
+      const timeEl = box.querySelector('.voice-time');
+      const durEl = box.querySelector('.voice-duration');
+      if (!audio || !btn || !seek) return;
+
+      let probing = false;
+      const setProgress = frac => {
+        const v = Math.max(0, Math.min(1, frac || 0));
+        seek.value = Math.round(v * 1000);
+        seek.style.setProperty('--progress', (v * 100) + '%');
+      };
+      const setPlaying = playing => {
+        box.classList.toggle('playing', playing);
+        btn.setAttribute('aria-label', playing ? 'Пауза' : 'Воспроизвести');
+      };
+      const applyDuration = () => {
+        if (isFinite(audio.duration) && audio.duration > 0) {
+          if (durEl) durEl.textContent = formatVoiceTime(Math.round(audio.duration));
+          return true;
+        }
+        return false;
+      };
+
+      audio.addEventListener('loadedmetadata', () => {
+        if (!applyDuration()) {
+          // MediaRecorder-файлы webm часто отдают duration = Infinity.
+          probing = true;
+          try { audio.currentTime = 1e101; } catch (e) { }
+        }
+      });
+      audio.addEventListener('durationchange', () => {
+        if (applyDuration() && probing) {
+          probing = false;
+          try { audio.currentTime = 0; } catch (e) { }
+          setProgress(0);
+          if (timeEl) timeEl.textContent = '0:00';
+        }
+      });
+      audio.addEventListener('timeupdate', () => {
+        if (probing) return;
+        if (isFinite(audio.duration) && audio.duration > 0) {
+          setProgress(audio.currentTime / audio.duration);
+        }
+        if (timeEl) timeEl.textContent = formatVoiceTime(Math.floor(audio.currentTime || 0));
+      });
+      audio.addEventListener('play', () => {
+        document.querySelectorAll('.voice-message').forEach(other => {
+          if (other === box) return;
+          const a = other.querySelector('audio');
+          if (a && !a.paused) a.pause();
+        });
+        setPlaying(true);
+      });
+      audio.addEventListener('pause', () => setPlaying(false));
+      audio.addEventListener('ended', () => {
+        setPlaying(false);
+        setProgress(0);
+        if (timeEl) timeEl.textContent = '0:00';
+      });
+      seek.addEventListener('input', () => {
+        const frac = Number(seek.value) / 1000;
+        if (isFinite(audio.duration) && audio.duration > 0) {
+          audio.currentTime = frac * audio.duration;
+          if (timeEl) timeEl.textContent = formatVoiceTime(Math.floor(audio.currentTime));
+        }
+        setProgress(frac);
+      });
+    }
+
+    function toggleVoicePlayback(btn) {
+      const box = btn.closest('.voice-message');
+      const audio = box && box.querySelector('audio');
+      if (!audio) return;
+      playClick();
+      if (audio.paused) {
+        const p = audio.play();
+        if (p && p.catch) p.catch(() => alert('Не удалось воспроизвести аудио.'));
+      } else {
+        audio.pause();
+      }
     }
 
     function cleanupVoiceUI() {
@@ -197,7 +287,7 @@
       const filename = 'voice-' + Date.now() + '.' + ext;
       let file = blob;
       try { file = new File([blob], filename, { type: baseMime }); } catch (e) { }
-      sendMedia('audio', file, filename, contactId);
+      sendMedia('audio', file, filename, contactId, duration);
     }
 
     function shareLocation() {
