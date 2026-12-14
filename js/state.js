@@ -111,6 +111,7 @@
     let cameraStream = null, screenStream = null, cameraOn = false;
     let lastSentMsgId = null;
     let voiceRecorder = null, voiceChunks = [], voiceTimerInterval = null, voiceSeconds = 0;
+    let voiceStream = null, voiceCancelled = false, voiceMime = '', voiceContactId = null;
     let contextTargetMsg = null;
     let replyToMsg = null;
     let editingMsg = null;

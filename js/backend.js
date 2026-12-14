@@ -504,6 +504,22 @@ window.liveBackend = (function () {
       .from('messages').select('*').in('conversation_id', convIds.length ? convIds : ['00000000-0000-0000-0000-000000000000'])
       .order('created_at', { ascending: true });
 
+    // В таблице contacts хранится снимок профиля на момент добавления.
+    // Подставляем актуальные имя/аватар/статус из profiles, иначе смена
+    // аватара собеседником не видна до повторного добавления в контакты.
+    rows.forEach(r => {
+      if (r.is_group || !r.peer_id) return;
+      const p = profilesById[r.peer_id];
+      if (!p) return;
+      r.name = p.display_name || p.username || r.name;
+      r.phone = p.phone || '';
+      r.username = p.username || '';
+      r.avatar = p.avatar || (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : r.avatar);
+      r.status = p.status || r.status || 'online';
+      r.role = p.role || 'User';
+      r.bio = p.bio || '';
+    });
+
     const newContacts = rows.map(mapContact);
     const newThreads = {};
     newContacts.forEach(c => { newThreads[c.id] = []; });
@@ -554,18 +570,50 @@ window.liveBackend = (function () {
     const { data } = await client.from('stories').select('*')
       .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false });
+    const rows = data || [];
+    const authorIds = Array.from(new Set(rows.map(s => s.user_id).filter(Boolean)));
+    const byId = {};
+    if (authorIds.length) {
+      const { data: profileRows } = await client
+        .from('profiles').select('id,display_name,username,avatar').in('id', authorIds);
+      (profileRows || []).forEach(p => { byId[p.id] = p; });
+    }
     stories.length = 0;
-    (data || []).forEach(s => {
+    rows.forEach(s => {
+      const p = byId[s.user_id] || null;
       stories.push({
         id: s.id,
-        username: s.username || s.author,
-        author: s.author,
-        avatar: s.avatar,
+        username: (p && p.username) || s.username || s.author,
+        author: (p && p.display_name) || s.author,
+        avatar: (p && p.avatar) || s.avatar,
         content: s.content || '',
         image: s.image || null,
         timestamp: new Date(s.created_at).getTime()
       });
     });
+  }
+
+  // Обновление чужого профиля (аватар, имя, статус) в реальном времени.
+  function applyPeerProfile(p) {
+    if (!p || !p.id || typeof contacts === 'undefined') return;
+    let changed = false;
+    contacts.forEach(c => {
+      if (c.isGroup || c.peerId !== p.id) return;
+      if (p.display_name) c.name = p.display_name;
+      if (p.username !== undefined) c.username = p.username || '';
+      if (p.phone !== undefined) c.phone = p.phone || '';
+      if (p.avatar) c.avatar = p.avatar;
+      if (p.status) c.status = p.status;
+      if (p.role) c.role = p.role;
+      if (p.bio !== undefined) c.bio = p.bio || '';
+      changed = true;
+    });
+    if (!changed) return;
+    if (typeof renderContacts === 'function') renderContacts();
+    if (typeof renderChat === 'function') renderChat();
+    loadStories().then(() => {
+      if (typeof renderStories === 'function') renderStories();
+    }).catch(() => { });
   }
 
   async function addContact(phoneOrUsername) {
@@ -831,6 +879,9 @@ window.liveBackend = (function () {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, () => {
         loadStories().then(() => { if (typeof renderStories === 'function') renderStories(); }).catch(() => { });
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, payload => {
+        applyPeerProfile(payload.new);
       })
       .subscribe();
   }

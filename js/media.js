@@ -59,12 +59,13 @@
     this.value = '';
   });
 
-    async function sendMedia(type, source, filename) {
-      if (!activeId) {alert('Выберите контакт!'); return;}
-      if (blockedContacts.has(activeId)) {alert('Вы заблокировали пользователя!'); return;}
-      playClick(); if (!threads[activeId]) threads[activeId] = [];
+    async function sendMedia(type, source, filename, contactId) {
+      const targetId = contactId || activeId;
+      if (!targetId) {alert('Выберите контакт!'); return;}
+      if (blockedContacts.has(targetId)) {alert('Вы заблокировали пользователя!'); return;}
+      playClick(); if (!threads[targetId]) threads[targetId] = [];
       let media = source;
-      if (source instanceof File) {
+      if (source instanceof File || source instanceof Blob) {
         if (liveBackend.isReady()) {
           const uploaded = await liveBackend.uploadFile(source);
           media = uploaded || URL.createObjectURL(source);
@@ -74,8 +75,129 @@
       }
       const msgObj = {who: 'me', text: '', time: getNowTime(), id: liveBackend.newId(), type: type, media: media, read: false};
       if (filename) msgObj.filename = filename;
-      if (replyToMsg) {msgObj.replyTo = {id: replyToMsg.id, name: replyToMsg.author || contacts.find(x => x.id === activeId).name, text: replyToMsg.text || 'Медиа'}; cancelReply();}
-      liveBackend.enqueueMessage(activeId, msgObj);
+      if (replyToMsg) {msgObj.replyTo = {id: replyToMsg.id, name: replyToMsg.author || contacts.find(x => x.id === targetId).name, text: replyToMsg.text || 'Медиа'}; cancelReply();}
+      liveBackend.enqueueMessage(targetId, msgObj);
+    }
+
+    // ===== Голосовые сообщения =====
+    function formatVoiceTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function cleanupVoiceUI() {
+      if (voiceTimerInterval) { clearInterval(voiceTimerInterval); voiceTimerInterval = null; }
+      if (voiceStream) { voiceStream.getTracks().forEach(t => { try { t.stop(); } catch (e) { } }); }
+      voiceStream = null;
+      voiceRecorder = null;
+      voiceChunks = [];
+      voiceSeconds = 0;
+      voiceContactId = null;
+      const banner = document.getElementById('recordingBanner');
+      if (banner) banner.classList.remove('active');
+      const btn = document.getElementById('voiceBtn');
+      if (btn) btn.classList.remove('recording');
+      const timer = document.getElementById('recordingTimer');
+      if (timer) timer.textContent = '00:00';
+    }
+
+    async function startVoiceRecording() {
+      if (voiceRecorder) { stopAndSendVoice(); return; }
+      if (!activeId) { alert('Выберите контакт!'); return; }
+      if (blockedContacts.has(activeId)) { alert('Вы заблокировали пользователя!'); return; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+        alert('Запись голоса не поддерживается этим браузером. Откройте сайт по HTTPS (например, GitHub Pages) или в Chrome/Edge.');
+        return;
+      }
+      try {
+        voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (e) {
+        alert('Не удалось получить доступ к микрофону. Разрешите доступ в настройках браузера.');
+        return;
+      }
+      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      voiceMime = '';
+      for (const mime of candidates) {
+        try { if (MediaRecorder.isTypeSupported(mime)) { voiceMime = mime; break; } } catch (e) { }
+      }
+      try {
+        voiceRecorder = voiceMime
+          ? new MediaRecorder(voiceStream, { mimeType: voiceMime })
+          : new MediaRecorder(voiceStream);
+      } catch (e) {
+        cleanupVoiceUI();
+        alert('Не удалось начать запись: ' + (e.message || e));
+        return;
+      }
+      voiceChunks = [];
+      voiceCancelled = false;
+      voiceSeconds = 0;
+      voiceContactId = activeId;
+      playClick();
+
+      const banner = document.getElementById('recordingBanner');
+      if (banner) banner.classList.add('active');
+      const btn = document.getElementById('voiceBtn');
+      if (btn) btn.classList.add('recording');
+      const timer = document.getElementById('recordingTimer');
+      if (timer) timer.textContent = '00:00';
+
+      voiceRecorder.ondataavailable = e => {
+        if (e.data && e.data.size > 0) voiceChunks.push(e.data);
+      };
+      voiceRecorder.onstop = () => handleVoiceStop();
+
+      voiceRecorder.start();
+      voiceTimerInterval = setInterval(() => {
+        voiceSeconds++;
+        const el = document.getElementById('recordingTimer');
+        if (el) el.textContent = formatVoiceTime(voiceSeconds);
+        if (voiceSeconds >= 300) stopAndSendVoice(); // ограничение 5 минут
+      }, 1000);
+    }
+
+    function cancelVoice() {
+      playClick();
+      if (!voiceRecorder) { cleanupVoiceUI(); return; }
+      voiceCancelled = true;
+      if (voiceRecorder.state !== 'inactive') {
+        try { voiceRecorder.stop(); } catch (e) { cleanupVoiceUI(); }
+      } else {
+        cleanupVoiceUI();
+      }
+    }
+
+    function stopAndSendVoice() {
+      if (!voiceRecorder) return;
+      voiceCancelled = false;
+      if (voiceRecorder.state !== 'inactive') {
+        try { voiceRecorder.stop(); } catch (e) { cleanupVoiceUI(); }
+      } else {
+        handleVoiceStop();
+      }
+    }
+
+    function handleVoiceStop() {
+      const cancelled = voiceCancelled;
+      const chunks = voiceChunks.slice();
+      const mime = (voiceRecorder && voiceRecorder.mimeType) || voiceMime || 'audio/webm';
+      const duration = voiceSeconds;
+      const contactId = voiceContactId;
+      cleanupVoiceUI();
+
+      if (cancelled || !chunks.length) return;
+      if (duration < 1) {
+        alert('Запись слишком короткая — удерживайте кнопку чуть дольше.');
+        return;
+      }
+      const baseMime = mime.split(';')[0] || 'audio/webm';
+      const ext = baseMime.includes('mp4') ? 'm4a' : (baseMime.includes('ogg') ? 'ogg' : 'webm');
+      const blob = new Blob(chunks, { type: baseMime });
+      const filename = 'voice-' + Date.now() + '.' + ext;
+      let file = blob;
+      try { file = new File([blob], filename, { type: baseMime }); } catch (e) { }
+      sendMedia('audio', file, filename, contactId);
     }
 
     function shareLocation() {
