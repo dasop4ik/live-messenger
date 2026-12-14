@@ -262,11 +262,30 @@ security definer
 set search_path = public
 stable
 as $$
+  with x as (
+    select
+      trim(login) as raw,
+      regexp_replace(trim(login), '^@+', '') as uname,
+      regexp_replace(trim(login), '[^0-9]', '', 'g') as digits
+  ),
+  y as (
+    select
+      raw, uname,
+      case
+        when length(digits) = 11 and left(digits, 1) in ('7', '8')
+          then '+7' || right(digits, 10)
+        when length(digits) = 10 then '+7' || digits
+        when length(digits) > 10 then '+' || digits
+        else null
+      end as phone
+    from x
+  )
   select p.login_key
-  from public.profiles p
-  where lower(p.username) = lower(trim(login))
-     or p.phone = trim(login)
-     or lower(p.login_key) = lower(trim(login))
+  from public.profiles p, y
+  where lower(p.username) = lower(y.uname)
+     or p.phone = y.raw
+     or lower(p.login_key) = lower(y.raw)
+     or (y.phone is not null and p.phone = y.phone)
   limit 1;
 $$;
 
