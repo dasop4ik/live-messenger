@@ -370,6 +370,10 @@
       mutedContacts.clear();
       blockedContacts.clear();
       pinnedMessages = {};
+      drafts = {};
+      if (typeof inputEl !== 'undefined') inputEl.value = '';
+      try { localStorage.removeItem('Live_drafts'); } catch (e) { }
+      if (typeof hideTypingIndicator === 'function') hideTypingIndicator();
     }
 
     // Восстановление сессии Supabase при открытии страницы.

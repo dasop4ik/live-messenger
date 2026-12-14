@@ -22,6 +22,8 @@ window.liveBackend = (function () {
   let currentProfile = null;
   let channel = null;
   let reloadTimer = null;
+  let typingChannel = null;
+  let lastTypingAt = 0;
 
   if (configured && window.supabase && window.supabase.createClient) {
     client = window.supabase.createClient(cfg.url, cfg.anonKey, {
@@ -141,6 +143,7 @@ window.liveBackend = (function () {
       forwardedFrom: row.forwarded_from || undefined,
       reactions: row.reactions && typeof row.reactions === 'object' ? row.reactions : {},
       read: Boolean(row.read),
+      editedAt: row.edited_at || null,
       createdAt: row.created_at
     };
     if (poll) {
@@ -341,6 +344,7 @@ window.liveBackend = (function () {
     applyProfile(row);
     await loadAppData();
     subscribe();
+    subscribeTyping();
     return mapProfile(row);
   }
 
@@ -360,6 +364,8 @@ window.liveBackend = (function () {
 
   async function signOut() {
     if (channel && client) { client.removeChannel(channel); channel = null; }
+    if (typingChannel && client) { client.removeChannel(typingChannel); typingChannel = null; }
+    lastTypingAt = 0;
     authSession = null;
     currentProfile = null;
     if (client) await client.auth.signOut().catch(() => { });
@@ -692,6 +698,8 @@ window.liveBackend = (function () {
     threads[contactId].push(msgObj);
     if (typeof lastSentMsgId !== 'undefined') lastSentMsgId = msgObj.id;
     if (typeof renderChat === 'function') renderChat();
+    // Своё сообщение всегда показываем сразу, даже если история прокручена вверх.
+    if (typeof messagesEl !== 'undefined' && messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
     if (contactId === botId) {
       if (typeof triggerBotResponse === 'function') triggerBotResponse();
       return;
@@ -722,6 +730,15 @@ window.liveBackend = (function () {
     if (!Object.keys(row).length) return;
     const { error } = await client.from('messages').update(row).eq('id', msgObj.id);
     if (error) console.warn('persistMessage', error);
+  }
+
+  async function editMessage(id, text) {
+    if (!isReady() || !id) return { ok: false };
+    const { data, error } = await client
+      .from('messages').update({ body: text, edited_at: new Date().toISOString() })
+      .eq('id', id).select().single();
+    if (error) return { ok: false, error: translateError(error.message) };
+    return { ok: true, message: mapMessage(data) };
   }
 
   async function deleteMessage(id) {
@@ -803,6 +820,9 @@ window.liveBackend = (function () {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, payload => {
         handleIncoming(payload.new, true);
       })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, payload => {
+        handleDeleted(payload.old && payload.old.id);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'contacts', filter: 'owner_id=eq.' + me }, () => {
         scheduleReload();
       })
@@ -813,6 +833,47 @@ window.liveBackend = (function () {
         loadStories().then(() => { if (typeof renderStories === 'function') renderStories(); }).catch(() => { });
       })
       .subscribe();
+  }
+
+  // Индикатор «печатает…» через публичный broadcast-канал.
+  function subscribeTyping() {
+    if (!client || typingChannel) return;
+    typingChannel = client.channel('live-messenger-typing', { config: { broadcast: { self: false } } });
+    typingChannel
+      .on('broadcast', { event: 'typing' }, message => {
+        if (message && message.payload && typeof handleTypingBroadcast === 'function') {
+          handleTypingBroadcast(message.payload);
+        }
+      })
+      .subscribe();
+  }
+
+  function sendTyping(conversationId, name) {
+    if (!client || !authSession || !conversationId) return;
+    const now = Date.now();
+    if (now - lastTypingAt < 1200) return;
+    lastTypingAt = now;
+    subscribeTyping();
+    const payload = { conversationId, userId: uid(), name: name || '' };
+    try { typingChannel.send({ type: 'broadcast', event: 'typing', payload }).catch(() => { }); } catch (e) { }
+  }
+
+  function handleDeleted(id) {
+    if (!id || typeof threads === 'undefined') return;
+    Object.keys(threads).forEach(contactId => {
+      const list = threads[contactId];
+      const idx = list.findIndex(m => m.id === id);
+      if (idx >= 0) {
+        list.splice(idx, 1);
+        if (typeof pinnedMessages !== 'undefined' && pinnedMessages[contactId] === id) {
+          const c = contacts.find(x => x.id === contactId);
+          if (c) { c.pinned = null; updateContact(c); }
+          delete pinnedMessages[contactId];
+        }
+        if (typeof renderChat === 'function' && typeof activeId !== 'undefined' && activeId === contactId) renderChat();
+      }
+    });
+    if (typeof selectedMsgs !== 'undefined') selectedMsgs.delete(id);
   }
 
   function handleIncoming(row, isUpdate) {
@@ -866,7 +927,9 @@ window.liveBackend = (function () {
     deleteContact,
     enqueueMessage,
     persistMessage,
+    editMessage,
     deleteMessage,
+    sendTyping,
     markRead,
     insertStory,
     uploadFile,

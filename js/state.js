@@ -113,6 +113,9 @@
     let voiceRecorder = null, voiceChunks = [], voiceTimerInterval = null, voiceSeconds = 0;
     let contextTargetMsg = null;
     let replyToMsg = null;
+    let editingMsg = null;
+    let drafts = {};
+    try { drafts = JSON.parse(localStorage.getItem('Live_drafts') || '{}') || {}; } catch (e) { drafts = {}; }
     let isSelectMode = false;
     let selectedMsgs = new Set();
     let botMediaRecorder = null;

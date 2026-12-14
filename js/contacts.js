@@ -36,9 +36,13 @@
     }
 
     function selectContact(id) {
+      // Сохраняем черновик текущего чата и восстанавливаем черновик нового.
+      if (typeof saveDraft === 'function') saveDraft();
+      if (typeof hideTypingIndicator === 'function') hideTypingIndicator();
       activeId = id;
       unreadCounts[id] = 0; // Reset unread
       contactProfilePopup.classList.remove('active');
+      if (typeof restoreDraft === 'function') restoreDraft(id);
       const c = contacts.find(x => x.id === id);
       if (c && threads[id]) threads[id].forEach(m => { if (m.who === 'them') m.read = true; });
       if (c) liveBackend.markRead(c);

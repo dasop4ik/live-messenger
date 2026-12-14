@@ -74,7 +74,7 @@
       }
       const msgObj = {who: 'me', text: '', time: getNowTime(), id: liveBackend.newId(), type: type, media: media, read: false};
       if (filename) msgObj.filename = filename;
-      if (replyToMsg) {msgObj.replyTo = {name: replyToMsg.author || contacts.find(x => x.id === activeId).name, text: replyToMsg.text || 'Медиа'}; cancelReply();}
+      if (replyToMsg) {msgObj.replyTo = {id: replyToMsg.id, name: replyToMsg.author || contacts.find(x => x.id === activeId).name, text: replyToMsg.text || 'Медиа'}; cancelReply();}
       liveBackend.enqueueMessage(activeId, msgObj);
     }
 
@@ -139,7 +139,7 @@
       
       playClick(); if (!threads[activeId]) threads[activeId] = [];
       const msgObj = {who: 'me', text: '', time: getNowTime(), id: liveBackend.newId(), type: 'poll', question: question, options: options, voted: false, myVote: null, read: false, isAnonymous: isAnon};
-      if (replyToMsg) {msgObj.replyTo = {name: replyToMsg.author || contacts.find(x => x.id === activeId).name, text: replyToMsg.text || 'Опрос'}; cancelReply();}
+      if (replyToMsg) {msgObj.replyTo = {id: replyToMsg.id, name: replyToMsg.author || contacts.find(x => x.id === activeId).name, text: replyToMsg.text || 'Опрос'}; cancelReply();}
 
       closeModal('modal-create-poll');
       liveBackend.enqueueMessage(activeId, msgObj);
@@ -186,6 +186,19 @@
       // Update Pin button text
       const isPinned = pinnedMessages[activeId] === contextTargetMsg.id;
       document.getElementById('pinMenuText').textContent = isPinned ? 'Открепить' : 'Закрепить';
+
+      // Редактировать можно только свои текстовые сообщения.
+      const editBtn = document.getElementById('editMenuBtn');
+      if (editBtn) {
+        const canEdit = contextTargetMsg.who === 'me' &&
+          (!contextTargetMsg.type || contextTargetMsg.type === 'text');
+        editBtn.style.display = canEdit ? 'flex' : 'none';
+      }
+      const copyBtn = document.getElementById('copyMenuBtn');
+      if (copyBtn) {
+        const canCopy = Boolean(contextTargetMsg.text) || contextTargetMsg.type === 'poll';
+        copyBtn.style.display = canCopy ? 'flex' : 'none';
+      }
 
       let leftPos = e.clientX - 200;
       if (leftPos < 10) leftPos = 10;
@@ -340,6 +353,71 @@
       forwardedMsg.forwardedFrom = contextTargetMsg.author || contacts.find(x => x.id === activeId).name;
       closeModal('modal-forward');
       liveBackend.enqueueMessage(contactId, forwardedMsg);
+    }
+
+    async function actionCopy() {
+      if (!contextTargetMsg) return;
+      let text = contextTargetMsg.text || '';
+      if (contextTargetMsg.type === 'poll') text = contextTargetMsg.question || '';
+      if (!text) return;
+      playClick();
+      contextMenu.classList.remove('active');
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          throw new Error('no clipboard api');
+        }
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (err) { }
+        document.body.removeChild(ta);
+      }
+    }
+
+    function actionEdit() {
+      if (!contextTargetMsg) return;
+      if (contextTargetMsg.who !== 'me') {
+        alert('Можно редактировать только свои сообщения.');
+        contextMenu.classList.remove('active');
+        return;
+      }
+      if (contextTargetMsg.type && contextTargetMsg.type !== 'text') {
+        alert('Можно редактировать только текстовые сообщения.');
+        contextMenu.classList.remove('active');
+        return;
+      }
+      playClick();
+      editingMsg = contextTargetMsg;
+      document.getElementById('edit-message-text').value = contextTargetMsg.text || '';
+      contextMenu.classList.remove('active');
+      document.getElementById('modal-edit-message').classList.add('active');
+      setTimeout(() => document.getElementById('edit-message-text').focus(), 60);
+    }
+
+    async function saveEditedMessage() {
+      const ta = document.getElementById('edit-message-text');
+      const text = ta.value.trim();
+      if (!text || !editingMsg) return;
+      const msg = editingMsg;
+      if (text === msg.text) { closeModal('modal-edit-message'); editingMsg = null; return; }
+      msg.text = text;
+      msg.editedAt = new Date().toISOString();
+      closeModal('modal-edit-message');
+      renderChat();
+      const target = msg;
+      editingMsg = null;
+      if (liveBackend.isReady()) {
+        const res = await liveBackend.editMessage(target.id, text);
+        if (res && res.ok && res.message) {
+          target.editedAt = res.message.editedAt || target.editedAt;
+        }
+      }
     }
 
     function actionSelect() {

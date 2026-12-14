@@ -4,7 +4,10 @@
         chatTitleEl.innerHTML = translations[currentLang].select_chat; viewContactProfileBtn.style.display = 'none';
         if (callBtn) callBtn.style.display = 'none';
         messagesEl.innerHTML = `<div style="text-align:center; color:var(--text-muted); margin-top:50px;">${translations[currentLang].select_chat_desc}</div>`;
+        messagesEl.dataset.contactId = '';
         pinnedBanner.classList.remove('active');
+        const sb = document.getElementById('scroll-bottom-btn');
+        if (sb) sb.classList.remove('visible');
         return;
       }
       let st = c.isGroup ? 'Group' : (c.status === 'court' ? 'In Court' : translations[currentLang].online);
@@ -34,6 +37,12 @@
       // Render Pinned Message
       renderPinnedBanner();
 
+      // Если пользователь читает историю выше и пришло новое сообщение,
+      // не дёргаем прокрутку вниз — показываем кнопку «вниз».
+      const sameChat = messagesEl.dataset.contactId === activeId;
+      const wasNearBottom = !sameChat ||
+        (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 140);
+
       messagesEl.innerHTML = '';
       if (threads[activeId]) threads[activeId].forEach(m => {
         const div = document.createElement('div');
@@ -43,7 +52,10 @@
         const an = m.who === 'me' ? myProfile.name : (m.author || c.name);
         let bubbleContent = '';
         if (m.forwardedFrom) bubbleContent += `<div style="font-size:10px; color:#888; margin-bottom:4px;">Переслано от ${m.forwardedFrom}</div>`;
-        if (m.replyTo) bubbleContent += `<div class="reply-quote"><b>${m.replyTo.name}</b>${m.replyTo.text}</div>`;
+        if (m.replyTo) {
+          const jump = m.replyTo.id ? ` onclick="scrollToMessage('${m.replyTo.id}')" style="cursor:pointer;"` : '';
+          bubbleContent += `<div class="reply-quote"${jump}><b>${m.replyTo.name}</b>${m.replyTo.text}</div>`;
+        }
 
         if (m.type === 'image') bubbleContent += `<img src="${m.media}" alt="image" onclick="openImageViewer(this.src)">`;
         else if (m.type === 'video') bubbleContent += `<video src="${m.media}" controls></video>`;
@@ -94,7 +106,8 @@
           readIcon = m.read ? '<span class="read-status read">✓✓</span>' : '<span class="read-status unread">✓</span>';
         }
 
-        div.innerHTML = `<div class="msg-checkbox"></div><div class="msg-meta">${an} • ${m.time} ${readIcon}</div><div class="msg-bubble">${bubbleContent}</div>`;
+        const editedMark = m.editedAt ? ' <span class="edited-mark" title="Изменено">изм.</span>' : '';
+        div.innerHTML = `<div class="msg-checkbox"></div><div class="msg-meta">${an} • ${m.time}${editedMark} ${readIcon}</div><div class="msg-bubble">${bubbleContent}</div>`;
 
         if (m.reactions && Object.keys(m.reactions).length > 0) {
           const reactionsDiv = document.createElement('div');
@@ -113,10 +126,28 @@
         if (isSelectMode) {div.onclick = (e) => {if (e.target.tagName !== 'AUDIO' && e.target.tagName !== 'VIDEO') toggleSelectMsg(m.id);};}
         messagesEl.appendChild(div);
       });
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      messagesEl.dataset.contactId = activeId;
+      if (wasNearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+      updateScrollBottomBtn();
       const savedSize = document.getElementById('chat-text-size').value;
       if (savedSize) document.querySelectorAll('.msg-bubble').forEach(b => b.style.fontSize = savedSize);
     }
+
+    // --- Кнопка «вниз», как в Telegram ---
+    function updateScrollBottomBtn() {
+      const btn = document.getElementById('scroll-bottom-btn');
+      if (!btn) return;
+      const far = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight > 200;
+      btn.classList.toggle('visible', far);
+    }
+
+    function scrollChatToBottom() {
+      playClick();
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      updateScrollBottomBtn();
+    }
+
+    messagesEl.addEventListener('scroll', updateScrollBottomBtn);
 
     function sendMessage() {
       const text = inputEl.value.trim(); if (!text || !activeId) return;
@@ -124,11 +155,62 @@
       playClick();
       if (!threads[activeId]) threads[activeId] = [];
       const msgObj = {who: 'me', text, time: getNowTime(), id: liveBackend.newId(), read: false};
-      if (replyToMsg) {msgObj.replyTo = {name: replyToMsg.author || contacts.find(x => x.id === activeId).name, text: replyToMsg.text || 'Медиа'}; cancelReply();}
+      if (replyToMsg) {msgObj.replyTo = {id: replyToMsg.id, name: replyToMsg.author || contacts.find(x => x.id === activeId).name, text: replyToMsg.text || 'Медиа'}; cancelReply();}
       inputEl.value = '';
+      clearDraft(activeId);
+      hideTypingIndicator();
       liveBackend.enqueueMessage(activeId, msgObj);
     }
     document.getElementById('send-btn').onclick = sendMessage;
     inputEl.addEventListener('keydown', e => {if (e.key === 'Enter' && !e.shiftKey) {e.preventDefault(); sendMessage();} });
     document.getElementById('search-input').addEventListener('input', renderContacts);
+
+    // --- Черновики: текст сохраняется при переключении чатов ---
+    function persistDrafts() {
+      try { localStorage.setItem('Live_drafts', JSON.stringify(drafts)); } catch (e) { }
+    }
+    function saveDraft() {
+      if (!activeId) return;
+      if (inputEl.value && inputEl.value.trim()) drafts[activeId] = inputEl.value;
+      else delete drafts[activeId];
+      persistDrafts();
+    }
+    function restoreDraft(id) {
+      inputEl.value = drafts[id] || '';
+    }
+    function clearDraft(id) {
+      if (!id) return;
+      delete drafts[id];
+      persistDrafts();
+    }
+
+    // --- «Печатает…» ---
+    let typingHideTimer = null;
+    function handleTypingBroadcast(payload) {
+      if (!payload || !payload.conversationId) return;
+      if (payload.userId && myProfile.id && payload.userId === myProfile.id) return;
+      const c = contacts.find(x => x.conversationId === payload.conversationId);
+      if (!c || c.id !== activeId) return;
+      const el = document.getElementById('typing-indicator');
+      if (!el) return;
+      el.textContent = c.isGroup
+        ? (payload.name || 'Кто-то') + ' печатает…'
+        : 'печатает…';
+      el.classList.add('active');
+      if (typingHideTimer) clearTimeout(typingHideTimer);
+      typingHideTimer = setTimeout(hideTypingIndicator, 4000);
+    }
+    function hideTypingIndicator() {
+      const el = document.getElementById('typing-indicator');
+      if (el) el.classList.remove('active');
+      if (typingHideTimer) { clearTimeout(typingHideTimer); typingHideTimer = null; }
+    }
+    inputEl.addEventListener('input', () => {
+      saveDraft();
+      if (!activeId) return;
+      const c = contacts.find(x => x.id === activeId);
+      if (c && c.conversationId && liveBackend.isReady()) {
+        liveBackend.sendTyping(c.conversationId, myProfile.name);
+      }
+    });
 
