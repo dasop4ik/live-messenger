@@ -7,7 +7,7 @@
         messagesEl.dataset.contactId = '';
         pinnedBanner.classList.remove('active');
         const sb = document.getElementById('scroll-bottom-btn');
-        if (sb) sb.classList.remove('visible');
+        if (sb) { sb.classList.remove('visible'); sb.style.display = 'none'; }
         return;
       }
       let st = c.isGroup ? 'Group' : (c.status === 'court' ? 'In Court' : translations[currentLang].online);
@@ -139,6 +139,9 @@
       if (!btn) return;
       const far = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight > 200;
       btn.classList.toggle('visible', far);
+      // Управляем display и инлайном: кнопка не «развернётся», даже если CSS
+      // ещё не обновился из кэша.
+      btn.style.display = far ? 'flex' : 'none';
     }
 
     function scrollChatToBottom() {
