@@ -82,6 +82,8 @@ window.liveBackend = (function () {
       role: row.role || 'User',
       bio: row.bio || '',
       status: row.status || 'online',
+      phoneVisibility: row.phone_visibility || 'all',
+      avatarVisibility: row.avatar_visibility || 'all',
       lastUsernameChange: Number(row.last_username_change || 0)
     };
   }
@@ -205,6 +207,8 @@ window.liveBackend = (function () {
     myProfile.role = p.role;
     myProfile.bio = p.bio;
     myProfile.status = p.status;
+    myProfile.phoneVisibility = p.phoneVisibility;
+    myProfile.avatarVisibility = p.avatarVisibility;
     myProfile.lastUsernameChange = p.lastUsernameChange;
     return p;
   }
@@ -373,6 +377,13 @@ window.liveBackend = (function () {
     if (client) await client.auth.signOut().catch(() => { });
   }
 
+  async function signOutOtherSessions() {
+    if (!client) return { ok: false, error: 'Supabase не подключён' };
+    const { error } = await client.auth.signOut({ scope: 'others' });
+    if (error) return { ok: false, error: translateError(error.message) };
+    return { ok: true };
+  }
+
   async function updateProfile(patch) {
     if (!isReady()) return { ok: false, error: 'Supabase не подключён' };
     const row = {};
@@ -383,6 +394,8 @@ window.liveBackend = (function () {
     if (patch.role !== undefined) row.role = patch.role;
     if (patch.bio !== undefined) row.bio = patch.bio;
     if (patch.status !== undefined) row.status = patch.status;
+    if (patch.phoneVisibility !== undefined) row.phone_visibility = patch.phoneVisibility;
+    if (patch.avatarVisibility !== undefined) row.avatar_visibility = patch.avatarVisibility;
     if (patch.lastUsernameChange !== undefined) row.last_username_change = patch.lastUsernameChange;
     const { data, error } = await client.from('profiles').update(row).eq('id', uid()).select().single();
     if (error) return { ok: false, error: translateError(error.message) };
@@ -514,11 +527,12 @@ window.liveBackend = (function () {
       const p = profilesById[r.peer_id];
       if (!p) return;
       r.name = p.display_name || p.username || r.name;
-      r.phone = p.phone || '';
+      r.phone = p.phone_visibility === 'nobody' ? '' : (p.phone || '');
       r.username = p.username || '';
-      r.avatar = p.avatar || (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : r.avatar);
+      r.avatar = p.avatar_visibility === 'nobody'
+        ? (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : r.avatar)
+        : (p.avatar || (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : r.avatar));
       r.status = p.status || r.status || 'online';
-      r.role = p.role || 'User';
       r.bio = p.bio || '';
     });
 
@@ -603,10 +617,13 @@ window.liveBackend = (function () {
       if (c.isGroup || c.peerId !== p.id) return;
       if (p.display_name) c.name = p.display_name;
       if (p.username !== undefined) c.username = p.username || '';
-      if (p.phone !== undefined) c.phone = p.phone || '';
-      if (p.avatar) c.avatar = p.avatar;
+      if (p.phone !== undefined) c.phone = p.phone_visibility === 'nobody' ? '' : (p.phone || '');
+      if (p.avatar_visibility === 'nobody') {
+        c.avatar = typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : c.avatar;
+      } else if (p.avatar) {
+        c.avatar = p.avatar;
+      }
       if (p.status) c.status = p.status;
-      if (p.role) c.role = p.role;
       if (p.bio !== undefined) c.bio = p.bio || '';
       changed = true;
     });
@@ -733,7 +750,8 @@ window.liveBackend = (function () {
       pinned_message_id: contact.pinned || null
     };
     const { error } = await client.from('contacts').update(row).eq('id', contact.id).eq('owner_id', uid());
-    if (error) console.warn('updateContact', error);
+    if (error) { console.warn('updateContact', error); return { ok: false, error: translateError(error.message) }; }
+    return { ok: true };
   }
 
   async function deleteContact(contactId) {
@@ -744,6 +762,10 @@ window.liveBackend = (function () {
 
   function enqueueMessage(contactId, msgObj) {
     if (typeof threads === 'undefined') return;
+    if (typeof blockedContacts !== 'undefined' && blockedContacts.has(contactId)) {
+      alert('Вы заблокировали этого пользователя. Разблокируйте его в профиле, чтобы писать.');
+      return;
+    }
     if (!threads[contactId]) threads[contactId] = [];
     threads[contactId].push(msgObj);
     if (typeof lastSentMsgId !== 'undefined') lastSentMsgId = msgObj.id;
@@ -759,7 +781,19 @@ window.liveBackend = (function () {
     if (!contact || !contact.conversationId) return;
     const row = messageRow(contact.conversationId, msgObj, myProfile.name);
     client.from('messages').insert(row).then(({ error }) => {
-      if (error) console.error('sendMessage', error);
+      if (!error) return;
+      console.error('sendMessage', error);
+      // Сервер мог отклонить вставку (например, собеседник заблокировал нас).
+      // Убираем «оптимистичное» сообщение, чтобы оно не висело как отправленное.
+      const list = threads[contactId] || [];
+      const idx = list.findIndex(m => m.id === msgObj.id);
+      if (idx >= 0) list.splice(idx, 1);
+      if (activeId === contactId && typeof renderChat === 'function') renderChat();
+      if (error.code === '42501' || /row-level security/i.test(error.message || '')) {
+        alert('Сообщение не отправлено: пользователь ограничил переписку (возможно, вы заблокированы).');
+      } else {
+        alert('Сообщение не отправлено: ' + translateError(error.message));
+      }
     });
   }
 
@@ -935,6 +969,11 @@ window.liveBackend = (function () {
     if (!contact) { scheduleReload(); return; }
     if (!threads[contact.id]) threads[contact.id] = [];
     const incoming = mapMessage(row);
+    // Заблокированный собеседник не может доставить новые сообщения:
+    // не показываем их, не считаем непрочитанные и не играем звук.
+    if (incoming.who === 'them' && typeof blockedContacts !== 'undefined' && blockedContacts.has(contact.id)) {
+      return;
+    }
     const idx = threads[contact.id].findIndex(m => m.id === row.id);
     if (idx >= 0) {
       threads[contact.id][idx] = Object.assign({}, threads[contact.id][idx], incoming);
@@ -951,6 +990,7 @@ window.liveBackend = (function () {
           unreadCounts[contact.id] = (unreadCounts[contact.id] || 0) + 1;
           if (typeof renderContacts === 'function') renderContacts();
         }
+        if (typeof notifyIncoming === 'function') notifyIncoming(contact, incoming);
       }
     }
     if (typeof activeId !== 'undefined' && activeId === contact.id) {
@@ -968,6 +1008,7 @@ window.liveBackend = (function () {
     afterLogin,
     restoreSession,
     signOut,
+    signOutOtherSessions,
     applyProfile,
     mapProfile,
     updateProfile,

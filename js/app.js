@@ -20,7 +20,8 @@
       });
       document.getElementById('display-my-name').textContent = myProfile.name;
       document.getElementById('view-name').textContent = myProfile.name;
-      updateProfileDisplay(); changeLanguage('ru'); renderContacts(); renderChat(); renderStories();
+      initAppSettings();
+      updateProfileDisplay(); renderContacts(); renderChat(); renderStories();
 
       // Если в браузере сохранена сессия Supabase — сразу входим в мессенджер.
       if (liveBackend.isConfigured()) {

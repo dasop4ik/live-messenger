@@ -1257,3 +1257,107 @@
     }
 
     .up-btn.primary:hover { filter: brightness(1.07); background: var(--tg-accent); }
+
+    /* Аватар в карточке профиля: клик открывает фото на весь экран */
+    .up-avatar.clickable {
+      cursor: zoom-in;
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+
+    .up-avatar.clickable:hover {
+      transform: scale(1.04);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, .28);
+    }
+
+    .up-photo-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin: -4px 0 8px;
+    }
+
+    /* Полноэкранный просмотр аватара */
+    .avatar-viewer-overlay {
+      z-index: 400;
+      background: rgba(0, 0, 0, .82);
+      backdrop-filter: blur(8px);
+    }
+
+    .avatar-viewer-window {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      max-width: 94vw;
+      max-height: 94vh;
+      padding: 10px;
+    }
+
+    .avatar-viewer-window .up-close {
+      top: -6px;
+      right: -6px;
+      background: rgba(255, 255, 255, .9);
+      color: #111;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+    }
+
+    .avatar-viewer-img-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 88vw;
+      max-height: 74vh;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .6);
+      background: #111;
+    }
+
+    .avatar-viewer-img-wrap img {
+      display: block;
+      max-width: 88vw;
+      max-height: 74vh;
+      /* Явная ширина нужна, иначе в flex-контейнере с max-width/max-height в vw/vh
+         картинка схлопывается в 0×0. */
+      width: min(88vw, 480px, 74vh);
+      height: auto;
+      object-fit: contain;
+    }
+
+    .avatar-viewer-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    .avatar-viewer-name {
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, .6);
+      text-align: center;
+    }
+
+    .avatar-view-actions {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .avatar-view-actions .up-btn {
+      flex: 0 1 200px;
+    }
+
+    .avatar-viewer-overlay .up-btn:not(.primary) {
+      background: rgba(255, 255, 255, .14);
+      border-color: rgba(255, 255, 255, .3);
+      color: #fff;
+    }
+
+    .avatar-viewer-overlay .up-btn:not(.primary):hover {
+      background: rgba(255, 255, 255, .25);
+    }

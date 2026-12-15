@@ -13,7 +13,8 @@
           document.getElementById('edit-name').value = myProfile.name;
           document.getElementById('edit-username').value = myProfile.username;
           document.getElementById('edit-phone').value = myProfile.phone;
-          document.getElementById('edit-role').value = myProfile.role;
+          const stSel = document.getElementById('edit-status');
+          if (stSel) stSel.value = myProfile.status || 'online';
           document.getElementById('edit-bio').value = myProfile.bio;
         } else {vm.style.display = 'block'; em.style.display = 'none';}
       } else {
@@ -22,7 +23,6 @@
         if (vm.style.display !== 'none') {
           vm.style.display = 'none'; em.style.display = 'block';
           document.getElementById('edit-c-phone-container').style.display = 'none';
-          document.getElementById('edit-c-role-container').style.display = 'none';
           document.getElementById('edit-c-bio-container').style.display = 'none';
           document.getElementById('edit-c-name').value = c.name || '';
         } else {vm.style.display = 'block'; em.style.display = 'none';}
@@ -65,7 +65,8 @@
 
         myProfile.name = document.getElementById('edit-name').value || myProfile.name;
         myProfile.phone = document.getElementById('edit-phone').value;
-        myProfile.role = document.getElementById('edit-role').value;
+        const statusSelect = document.getElementById('edit-status');
+        if (statusSelect) myProfile.status = statusSelect.value;
         myProfile.bio = document.getElementById('edit-bio').value;
 
         if (liveBackend.isReady()) {
@@ -73,7 +74,6 @@
             name: myProfile.name,
             username: myProfile.username,
             phone: myProfile.phone,
-            role: myProfile.role,
             bio: myProfile.bio,
             status: myProfile.status,
             lastUsernameChange: myProfile.lastUsernameChange
@@ -90,7 +90,12 @@
         const _vu = document.getElementById('view-username');
         if (_vu) _vu.textContent = '@' + myProfile.username;
 
-        document.getElementById('view-role').textContent = myProfile.role;
+        const viewStatus = document.getElementById('view-status');
+        if (viewStatus) viewStatus.textContent = getStatusText(myProfile.status);
+        const moodEl = document.getElementById('display-my-mood');
+        if (moodEl) moodEl.textContent = getStatusText(myProfile.status);
+        const dotNow = document.getElementById('my-status-dot');
+        if (dotNow) dotNow.className = `my-status-dot ${myProfile.status}`;
         document.getElementById('view-bio').textContent = myProfile.bio;
         document.getElementById('profile-view-mode').style.display = 'block';
         document.getElementById('profile-edit-mode').style.display = 'none';
@@ -114,7 +119,7 @@
       document.getElementById('contact-edit-mode').style.display = 'none';
       if (c.isGroup) {
         document.getElementById('cp-phone').parentElement.style.display = 'none';
-        document.getElementById('cp-role').textContent = 'Group Chat';
+        document.getElementById('cp-username').parentElement.style.display = 'none';
         document.getElementById('cp-status').parentElement.style.display = 'none';
         document.getElementById('cp-bio-container').style.display = 'none';
         document.getElementById('cp-members-container').style.display = 'block';
@@ -131,12 +136,12 @@
           listEl.appendChild(row);
         });
       } else {
-        let pt = c.phone || 'Not specified'; if (privacySettings.phone === 'nobody') pt = 'Hidden';
+        const pt = c.phone || 'Не указан';
         document.getElementById('cp-phone').textContent = pt;
         document.getElementById('cp-username').textContent = c.username ? '@' + c.username : 'не указан';
         document.getElementById('cp-phone').parentElement.style.display = 'block';
-        document.getElementById('cp-role').textContent = c.role || 'Not specified';
-        document.getElementById('cp-status').textContent = c.mood || translations[currentLang].online;
+        document.getElementById('cp-username').parentElement.style.display = 'block';
+        document.getElementById('cp-status').textContent = getStatusText(c.status);
         document.getElementById('cp-status').parentElement.style.display = 'block';
         document.getElementById('cp-bio-container').style.display = 'block';
         document.getElementById('cp-bio').textContent = c.bio || 'Hidden.';

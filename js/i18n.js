@@ -5,8 +5,15 @@
     };
     let currentLang = 'ru';
 
-    function changeLanguage(lang) {
+    function changeLanguage(lang, silent) {
+      if (!translations[lang]) lang = 'ru';
       currentLang = lang;
+      if (typeof appSettings !== 'undefined') {
+        appSettings.lang = lang;
+        if (typeof persistSettings === 'function') persistSettings();
+        const sel = document.getElementById('setting-language');
+        if (sel) sel.value = lang;
+      }
       document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
         if (translations[lang] && translations[lang][key]) el.textContent = translations[lang][key];
@@ -19,7 +26,7 @@
         const moodEl = document.getElementById('display-my-mood');
         if (moodEl) moodEl.textContent = getStatusText(myProfile.status);
       }
-      playClick();
+      if (!silent) playClick();
     }
 
     function getStatusText(status) {

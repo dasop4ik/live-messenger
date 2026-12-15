@@ -10,14 +10,15 @@
     }
     function updateProfileDisplay() {
       const ac = document.getElementById('my-avatar-display');
-      if (privacySettings.avatar === 'nobody') {
-        ac.innerHTML = `<div style="font-size:24px;color:#ccc;">👤</div>`;
-      } else {
-        ac.innerHTML = `${renderAvatar(myProfile.avatar)}<div class="my-status-dot ${myProfile.status}" id="my-status-dot" onclick="toggleStatusMenu(event)" title="Change status"></div>`;
-      }
-      document.getElementById('tg-acc-phone').textContent = privacySettings.phone === 'nobody' ? 'Hidden' : myProfile.phone;
-      document.getElementById('tg-acc-username').textContent = '@' + myProfile.username;
-      document.getElementById('my-story-avatar').innerHTML = renderAvatar(myProfile.avatar);
+      if (ac) ac.innerHTML = `${renderAvatar(myProfile.avatar)}<div class="my-status-dot ${myProfile.status}" id="my-status-dot" onclick="toggleStatusMenu(event)" title="Change status"></div>`;
+      const accPhone = document.getElementById('tg-acc-phone');
+      if (accPhone) accPhone.textContent = myProfile.phone;
+      const accUser = document.getElementById('tg-acc-username');
+      if (accUser) accUser.textContent = '@' + myProfile.username;
+      const myStory = document.getElementById('my-story-avatar');
+      if (myStory) myStory.innerHTML = renderAvatar(myProfile.avatar);
+      const viewStatus = document.getElementById('view-status');
+      if (viewStatus && typeof getStatusText === 'function') viewStatus.textContent = getStatusText(myProfile.status);
     }
 
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -42,6 +43,10 @@
       const dot = document.getElementById('my-status-dot');
       if (dot) {dot.className = `my-status-dot ${status}`; void dot.offsetWidth; dot.classList.add('pop'); setTimeout(() => dot.classList.remove('pop'), 500);}
       document.getElementById('display-my-mood').textContent = getStatusText(status);
+      const viewStatus = document.getElementById('view-status');
+      if (viewStatus) viewStatus.textContent = getStatusText(status);
+      const statusSelect = document.getElementById('edit-status');
+      if (statusSelect) statusSelect.value = status;
       statusMenu.classList.remove('active'); if (dot) dot.classList.remove('menu-open');
     }
 

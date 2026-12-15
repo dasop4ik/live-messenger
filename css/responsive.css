@@ -1,0 +1,744 @@
+/* ============================================================
+   Мобильная адаптация Live Messenger
+   Подключается последним, поэтому переопределяет десктопные стили.
+   ============================================================ */
+
+.mobile-back-btn {
+  display: none;
+}
+
+@media (max-width: 768px) {
+
+  /* В базовых стилях глобальный border-box не применяется (лишний <style> в base.css),
+     поэтому на телефоне включаем его локально, чтобы размеры с padding не вылезали за экран. */
+  body *,
+  body *::before,
+  body *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    height: 100%;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: 14px;
+  }
+
+  .aero-window {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .main-area {
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* ---------- Список чатов и область переписки ---------- */
+  .sidebar {
+    width: 100%;
+    min-width: 0;
+    border: none;
+  }
+
+  .chat-area {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 30;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform .25s ease, visibility .25s ease;
+    border: none;
+  }
+
+  body.mobile-chat-open .chat-area {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  body.mobile-chat-open .sidebar {
+    visibility: hidden;
+  }
+
+  .mobile-back-btn {
+    display: flex !important;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    margin-right: 2px;
+  }
+
+  .mobile-back-btn svg {
+    width: 20px !important;
+    height: 20px !important;
+  }
+
+  .my-profile {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .my-avatar-container {
+    width: 42px;
+    height: 42px;
+  }
+
+  .my-status {
+    font-size: 15px;
+    gap: 6px;
+  }
+
+  .cloud-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .action-bar {
+    padding: 8px 10px;
+  }
+
+  .action-bar button {
+    min-height: 38px;
+    font-size: 13px;
+  }
+
+  .search-box {
+    padding: 8px 10px;
+  }
+
+  .search-box input {
+    font-size: 16px; /* не даём iOS зумить при фокусе */
+    min-height: 38px;
+  }
+
+  .contact {
+    padding: 9px 10px;
+  }
+
+  .contact-avatar-container {
+    width: 44px;
+    height: 44px;
+  }
+
+  .contact-name {
+    font-size: 14px;
+  }
+
+  .contact-phone {
+    font-size: 11px;
+  }
+
+  /* ---------- Шапка чата ---------- */
+  .chat-header {
+    height: 52px;
+    padding: 8px 8px;
+    gap: 4px;
+  }
+
+  .chat-header::before {
+    display: none;
+  }
+
+  .chat-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    gap: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .chat-title > span {
+    margin-left: 0;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chat-title .contact-avatar-container {
+    width: 30px !important;
+    height: 30px !important;
+    flex-shrink: 0;
+  }
+
+  .chat-header > div:last-child {
+    gap: 5px !important;
+    flex-shrink: 0;
+  }
+
+  .chat-header > div:last-child > div {
+    display: none; /* декоративная чашка на телефоне не нужна */
+  }
+
+  .header-btn {
+    height: 30px;
+    padding: 4px 7px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  #view-contact-profile-btn {
+    max-width: 82px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .typing-indicator {
+    position: absolute;
+    left: 12px;
+    bottom: -17px;
+    margin: 0;
+    font-size: 10px;
+    padding: 1px 8px;
+    border-radius: 8px;
+    background: var(--bg-input);
+    z-index: 20;
+  }
+
+  /* ---------- Истории ---------- */
+  .stories-bar {
+    padding: 8px 10px;
+    gap: 10px;
+  }
+
+  .story-item {
+    width: 56px;
+  }
+
+  .story-avatar {
+    width: 46px;
+    height: 46px;
+  }
+
+  /* ---------- Сообщения ---------- */
+  .messages {
+    padding: 10px 8px 14px;
+    gap: 10px;
+  }
+
+  .msg {
+    max-width: 88%;
+  }
+
+  .msg-bubble {
+    padding: 7px 11px;
+    border-radius: 12px;
+    line-height: 1.38;
+  }
+
+  .msg-them .msg-bubble {
+    border-bottom-left-radius: 4px;
+  }
+
+  .msg-me .msg-bubble {
+    border-bottom-right-radius: 4px;
+  }
+
+  .msg-meta {
+    font-size: 10px;
+    margin-bottom: 2px;
+    padding: 0 2px;
+  }
+
+  .msg-bubble img,
+  .msg-bubble video {
+    max-height: 300px;
+    max-width: 100%;
+  }
+
+  .reply-quote {
+    max-width: 100%;
+  }
+
+  .scroll-bottom-btn {
+    right: 12px;
+    bottom: 84px;
+  }
+
+  .pinned-banner {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  /* Голосовые сообщения — чтобы длинный ползунок помещался на экране */
+  .voice-message {
+    width: min(72vw, 300px);
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .voice-play {
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+  }
+
+  .voice-seek {
+    height: 22px;
+  }
+
+  .voice-seek::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+  }
+
+  /* Всплывающие меню ввода */
+  .attachment-menu {
+    left: 8px;
+    right: 8px;
+    bottom: calc(100% + 6px);
+    min-width: 0;
+    max-height: 55vh;
+    overflow-y: auto;
+  }
+
+  .emoji-picker {
+    left: 8px;
+    right: 8px;
+    bottom: calc(100% + 6px);
+    grid-template-columns: repeat(7, 1fr);
+    max-height: 45vh;
+    overflow-y: auto;
+  }
+
+  /* ---------- Поле ввода ---------- */
+  .input-area {
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+
+  .input-row {
+    gap: 4px;
+    align-items: flex-end;
+  }
+
+  .input-row textarea {
+    height: 42px;
+    min-height: 42px;
+    max-height: 110px;
+    padding: 9px 10px;
+    font-size: 16px; /* iOS: без автозума */
+    border-radius: 10px;
+  }
+
+  .gavel-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .gavel-btn svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .tool-btn {
+    width: 34px;
+    height: 42px;
+    border-radius: 8px;
+  }
+
+  .tool-btn svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .recording-banner {
+    padding: 6px 8px;
+    font-size: 11px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #blockedNotice {
+    font-size: 12px;
+    padding: 8px !important;
+  }
+
+  .select-toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .select-toolbar button {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+
+  /* ---------- Всплывающие профили ---------- */
+  .contact-profile-popup,
+  .info-cloud-popup,
+  #archive-popup {
+    position: fixed;
+    top: 64px !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-height: 72vh;
+    overflow-y: auto;
+    z-index: 180;
+  }
+
+  .contact-profile-popup::before,
+  .info-cloud-popup::before,
+  #archive-popup::before {
+    display: none;
+  }
+
+  .status-menu {
+    top: 52px;
+    right: 12px;
+    width: 160px;
+  }
+
+  .status-menu div {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  /* ---------- Модальные окна ---------- */
+  .modal-overlay {
+    padding: 8px;
+  }
+
+  .modal-window {
+    width: 100%;
+    max-width: 460px;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: 14px;
+  }
+
+  .modal-window.settings-window {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+  }
+
+  .settings-layout {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .settings-sidebar {
+    width: 100%;
+    flex-direction: row;
+    flex: 0 0 auto;
+    padding: 6px;
+    gap: 4px;
+    border-right: none;
+    border-bottom: 1px solid var(--tg-border);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .settings-sidebar::-webkit-scrollbar {
+    height: 0;
+  }
+
+  .settings-tab {
+    padding: 8px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+    border-radius: 18px;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  .settings-tab.active {
+    border-radius: 18px;
+    margin-right: 0;
+  }
+
+  .settings-main {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .tg-row {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .tg-row-info {
+    min-width: 0;
+  }
+
+  .tg-row-title {
+    font-size: 13px;
+  }
+
+  .tg-row-desc {
+    font-size: 11px;
+  }
+
+  .tg-select {
+    max-width: 46vw;
+    font-size: 12px;
+    padding: 5px 6px;
+  }
+
+  .modal-footer {
+    flex-shrink: 0;
+  }
+
+  .modal-body {
+    padding: 12px;
+    overflow-y: auto;
+  }
+
+  /* Карточка профиля */
+  .user-profile-window {
+    width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    overflow-y: auto;
+  }
+
+  .up-avatar {
+    width: 96px;
+    height: 96px;
+    margin: 22px auto 8px;
+  }
+
+  .up-name {
+    font-size: 18px;
+  }
+
+  .up-rows {
+    margin: 12px 14px 4px;
+  }
+
+  .up-actions {
+    padding: 12px 14px 0;
+    flex-wrap: wrap;
+  }
+
+  /* Полноэкранный просмотр аватара */
+  .avatar-viewer-overlay {
+    padding: 0;
+  }
+
+  .avatar-viewer-img-wrap {
+    max-width: 92vw;
+    max-height: 66vh;
+    max-height: 66dvh;
+    border-radius: 12px;
+  }
+
+  .avatar-viewer-img-wrap img {
+    max-width: 92vw;
+    max-height: 66vh;
+    max-height: 66dvh;
+    width: min(92vw, 480px, 66vh);
+    width: min(92vw, 480px, 66dvh);
+    height: auto;
+  }
+
+  .avatar-view-actions {
+    flex-wrap: wrap;
+  }
+
+  .avatar-view-actions .up-btn {
+    flex: 1 1 130px;
+    max-width: 220px;
+  }
+
+  /* ---------- Контекстное меню сообщений: нижняя шторка ---------- */
+  .context-menu {
+    position: fixed !important;
+    top: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    min-width: 0;
+    max-height: 62vh;
+    overflow-y: auto;
+    border-radius: 14px;
+    z-index: 1200;
+  }
+
+  .context-menu-item {
+    padding: 12px 14px;
+    font-size: 14px;
+  }
+
+  /* ---------- Звонки и истории ---------- */
+  .call-top-bar {
+    padding: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .call-center-avatar {
+    width: 130px;
+    height: 130px;
+  }
+
+  .call-bottom-bar {
+    padding: 14px 8px calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .call-controls {
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .call-self-video {
+    width: 104px;
+    height: 140px;
+    right: 10px;
+    top: 70px;
+  }
+
+  .call-screen-share {
+    width: 94vw;
+    height: 42vh;
+  }
+
+  .story-viewer-content {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    border-radius: 0;
+  }
+
+  .story-viewer-header {
+    padding: 10px 12px;
+  }
+
+  /* ---------- Экран входа ---------- */
+  .login-overlay {
+    padding: 10px;
+    overflow-y: auto;
+    align-items: flex-start;
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+  }
+
+  .login-box {
+    width: 100%;
+    max-width: 420px;
+    margin: auto;
+    max-height: none;
+  }
+
+  .login-header {
+    padding: 16px 14px 12px;
+  }
+
+  .logo {
+    font-size: 27px;
+  }
+
+  .logo-icon svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .login-body {
+    padding: 14px 16px 18px;
+  }
+
+  .login-box input[type="text"],
+  .login-box input[type="password"],
+  .login-box input[type="email"] {
+    font-size: 16px;
+  }
+
+  .register-section input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+
+  .chat-header {
+    padding: 6px 6px;
+  }
+
+  .chat-title {
+    font-size: 13px;
+  }
+
+  #view-contact-profile-btn {
+    max-width: 72px;
+  }
+
+  .input-row {
+    gap: 3px;
+  }
+
+  .tool-btn {
+    width: 32px;
+  }
+
+  .input-row textarea {
+    padding: 8px;
+  }
+
+  .voice-message {
+    width: min(68vw, 270px);
+  }
+
+  .settings-tab {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .tg-select {
+    max-width: 42vw;
+  }
+}
+
+/* Горизонтальная ориентация телефона: экономим высоту */
+@media (max-width: 900px) and (max-height: 480px) and (orientation: landscape) {
+  .chat-header {
+    height: 44px;
+  }
+
+  .stories-bar {
+    display: none;
+  }
+
+  .input-row textarea {
+    height: 36px;
+    min-height: 36px;
+  }
+
+  .gavel-btn,
+  .tool-btn {
+    height: 36px;
+  }
+
+  .gavel-btn {
+    width: 38px;
+  }
+
+  .gavel-btn svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .messages {
+    padding: 8px;
+  }
+}

@@ -1392,3 +1392,27 @@
       gap: 5px;
     }
 
+
+    /* Размер текста сообщений из настроек */
+    .msg-bubble {
+      font-size: var(--chat-text-size, 14px);
+    }
+
+    /* Отложенная загрузка медиа (автозагрузка выключена) */
+    .deferred-media {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border: 1px dashed var(--border-dark);
+      border-radius: 8px;
+      background: rgba(128, 128, 128, .08);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .deferred-media:hover {
+      background: rgba(128, 128, 128, .18);
+    }

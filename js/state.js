@@ -42,9 +42,23 @@
     const locationIcon = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a90e2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z'></path><circle cx='12' cy='10' r='3'></circle><ellipse cx='12' cy='21' rx='7' ry='3' stroke-width='1.5'></ellipse></svg>";
     const botId = 'bot_live';
 
+    const SETTINGS_KEY = 'Live_settings';
+
     let soundsEnabled = true;
     let privacySettings = {phone: 'all', avatar: 'all'};
     let notificationSettings = {desktop: true, preview: true};
+    let autoDownload = {photo: true, video: false, audio: true, file: false};
+    let appSettings = {
+      lang: 'ru',
+      theme: 'light',
+      sounds: true,
+      wallpaper: 'default',
+      textSize: '14px',
+      privacyPhone: 'all',
+      privacyAvatar: 'all',
+      notifDesktop: true,
+      notifPreview: true
+    };
     let isLoggedIn = false;
     let selectedLoginStatus = 'online';
 
@@ -62,37 +76,225 @@
       el.classList.add('active');
       playClick();
     }
-    function toggleSounds(v) {soundsEnabled = v; if (v) playClick();}
-    function changeTheme(theme) {
+
+    function persistSettings() {
+      appSettings.sounds = soundsEnabled;
+      appSettings.privacyPhone = privacySettings.phone;
+      appSettings.privacyAvatar = privacySettings.avatar;
+      appSettings.notifDesktop = notificationSettings.desktop;
+      appSettings.notifPreview = notificationSettings.preview;
+      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings)); } catch (e) { }
+    }
+
+    function loadAppSettings() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {};
+        appSettings = Object.assign({}, appSettings, raw);
+        if (raw.autoDownload && typeof raw.autoDownload === 'object') {
+          autoDownload = Object.assign({}, autoDownload, raw.autoDownload);
+        }
+      } catch (e) { }
+      soundsEnabled = appSettings.sounds !== false;
+      privacySettings.phone = appSettings.privacyPhone || 'all';
+      privacySettings.avatar = appSettings.privacyAvatar || 'all';
+      notificationSettings.desktop = appSettings.notifDesktop !== false;
+      notificationSettings.preview = appSettings.notifPreview !== false;
+    }
+
+    function applyTheme(theme) {
       document.body.className = '';
       if (theme === 'dark') document.body.classList.add('theme-dark');
       else if (theme === 'xp') document.body.classList.add('theme-xp');
       else document.body.classList.add('theme-light');
+    }
+
+    function applyChatWallpaper() {
+      const messagesEl = document.getElementById('messages');
+      if (!messagesEl) return;
+      const allowed = ['default', 'telegram', 'nature', 'abstract', 'plain'];
+      const wp = allowed.includes(appSettings.wallpaper) ? appSettings.wallpaper : 'default';
+      messagesEl.className = 'messages chat-theme-' + wp;
+    }
+
+    function applyChatTextSize() {
+      const size = appSettings.textSize || '14px';
+      document.documentElement.style.setProperty('--chat-text-size', size);
+      document.querySelectorAll('.msg-bubble').forEach(b => b.style.fontSize = size);
+    }
+
+    function syncSettingsControls() {
+      const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+      const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+      setVal('setting-language', appSettings.lang);
+      setVal('setting-theme', appSettings.theme);
+      setChk('setting-sounds', soundsEnabled);
+      setVal('privacy-phone', privacySettings.phone);
+      setVal('privacy-avatar', privacySettings.avatar);
+      setChk('notif-desktop', notificationSettings.desktop);
+      setChk('notif-preview', notificationSettings.preview);
+      setVal('chat-wallpaper', appSettings.wallpaper);
+      setVal('chat-text-size', appSettings.textSize);
+      setChk('auto-photo', autoDownload.photo);
+      setChk('auto-video', autoDownload.video);
+      setChk('auto-audio', autoDownload.audio);
+      setChk('auto-file', autoDownload.file);
+    }
+
+    function renderDeviceInfo() {
+      const el = document.getElementById('device-current');
+      if (!el) return;
+      const ua = navigator.userAgent || '';
+      let browser = 'Браузер';
+      if (/Edg\//.test(ua)) browser = 'Edge';
+      else if (/OPR\//.test(ua)) browser = 'Opera';
+      else if (/YaBrowser\//.test(ua)) browser = 'Яндекс Браузер';
+      else if (/Chrome\//.test(ua)) browser = 'Chrome';
+      else if (/Firefox\//.test(ua)) browser = 'Firefox';
+      else if (/Safari\//.test(ua)) browser = 'Safari';
+      let os = 'Устройство';
+      if (/Windows NT 10/.test(ua)) os = 'Windows 10/11';
+      else if (/Windows/.test(ua)) os = 'Windows';
+      else if (/Android/.test(ua)) os = 'Android';
+      else if (/iPhone|iPad|iPod/.test(ua)) os = 'iOS';
+      else if (/Mac OS X/.test(ua)) os = 'macOS';
+      else if (/Linux/.test(ua)) os = 'Linux';
+      el.textContent = os + ' • ' + browser;
+    }
+
+    // Применяет сохранённые настройки при запуске приложения.
+    function initAppSettings() {
+      loadAppSettings();
+      applyTheme(appSettings.theme);
+      applyChatWallpaper();
+      applyChatTextSize();
+      syncSettingsControls();
+      renderDeviceInfo();
+      if (typeof changeLanguage === 'function') changeLanguage(appSettings.lang, true);
+    }
+
+    function toggleSounds(v) {
+      soundsEnabled = !!v;
+      persistSettings();
+      if (soundsEnabled) playClick();
+    }
+
+    function changeTheme(theme) {
+      appSettings.theme = theme;
+      applyTheme(theme);
+      persistSettings();
       playClick();
     }
+
     function savePrivacySettings() {
       privacySettings.phone = document.getElementById('privacy-phone').value;
       privacySettings.avatar = document.getElementById('privacy-avatar').value;
-      playClick(); updateProfileDisplay(); renderContacts();
+      persistSettings();
+      playClick();
+      if (typeof liveBackend !== 'undefined' && liveBackend.isReady && liveBackend.isReady()) {
+        liveBackend.updateProfile({
+          phoneVisibility: privacySettings.phone,
+          avatarVisibility: privacySettings.avatar
+        }).then(res => {
+          if (res && res.ok) {
+            myProfile.phoneVisibility = privacySettings.phone;
+            myProfile.avatarVisibility = privacySettings.avatar;
+          }
+        }).catch(() => { });
+      }
     }
+
+    // При входе берём настройки приватности из профиля (они общие для устройств).
+    function syncPrivacyFromProfile() {
+      if (typeof myProfile === 'undefined' || !myProfile) return;
+      if (myProfile.phoneVisibility) privacySettings.phone = myProfile.phoneVisibility;
+      if (myProfile.avatarVisibility) privacySettings.avatar = myProfile.avatarVisibility;
+      persistSettings();
+      syncSettingsControls();
+      updateProfileDisplay();
+    }
+
     function saveNotificationSettings() {
-      notificationSettings.desktop = document.getElementById('notif-desktop').checked;
-      notificationSettings.preview = document.getElementById('notif-preview').checked;
+      const desktopEl = document.getElementById('notif-desktop');
+      const previewEl = document.getElementById('notif-preview');
+      notificationSettings.desktop = desktopEl ? desktopEl.checked : true;
+      notificationSettings.preview = previewEl ? previewEl.checked : true;
+      persistSettings();
       playClick();
+      if (notificationSettings.desktop && 'Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().then(perm => {
+          if (perm !== 'granted') {
+            notificationSettings.desktop = false;
+            if (desktopEl) desktopEl.checked = false;
+            persistSettings();
+          }
+        }).catch(() => { });
+      }
     }
+
+    // Уведомление на рабочем столе о новом входящем сообщении.
+    function notifyIncoming(contact, msg) {
+      if (!notificationSettings.desktop || !contact || !msg) return;
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      if (document.hasFocus() && typeof activeId !== 'undefined' && activeId === contact.id) return;
+      let body = 'Новое сообщение';
+      if (notificationSettings.preview) {
+        if (msg.type === 'text' || !msg.type) body = msg.text || 'Сообщение';
+        else if (msg.type === 'audio') body = '🎤 Голосовое сообщение';
+        else if (msg.type === 'image') body = '🖼 Фото';
+        else if (msg.type === 'video') body = '🎬 Видео';
+        else if (msg.type === 'poll') body = '📊 Опрос';
+        else if (msg.type === 'location') body = '📍 Геолокация';
+        else body = '📎 Вложение';
+        if (body.length > 120) body = body.slice(0, 117) + '…';
+      }
+      try {
+        const opts = { body, tag: 'lm-' + contact.id };
+        if (contact.avatar && contact.avatar.startsWith('http')) opts.icon = contact.avatar;
+        const n = new Notification(contact.name || 'Live Messenger', opts);
+        n.onclick = () => {
+          try { window.focus(); } catch (e) { }
+          if (typeof selectContact === 'function') selectContact(contact.id);
+          n.close();
+        };
+        setTimeout(() => { try { n.close(); } catch (e) { } }, 6000);
+      } catch (e) { }
+    }
+
     function changeWallpaper(value) {
-      const messagesEl = document.getElementById('messages');
-      messagesEl.className = 'messages';
-      messagesEl.classList.add('chat-theme-' + value);
+      appSettings.wallpaper = value;
+      applyChatWallpaper();
+      persistSettings();
       playClick();
     }
+
     function changeTextSize(size) {
-      document.querySelectorAll('.msg-bubble').forEach(b => b.style.fontSize = size);
+      appSettings.textSize = size;
+      applyChatTextSize();
+      persistSettings();
       playClick();
     }
-    function terminateSessions() {
-      if (confirm('Завершить все другие сессии? Это действие нельзя отменить.')) {
-        playClick(); alert('Все другие сессии завершены (имитация).');
+
+    function saveDataSettings() {
+      const chk = (id, fallback) => { const el = document.getElementById(id); return el ? el.checked : fallback; };
+      autoDownload.photo = chk('auto-photo', true);
+      autoDownload.video = chk('auto-video', false);
+      autoDownload.audio = chk('auto-audio', true);
+      autoDownload.file = chk('auto-file', false);
+      appSettings.autoDownload = Object.assign({}, autoDownload);
+      persistSettings();
+      playClick();
+      if (typeof renderChat === 'function' && typeof activeId !== 'undefined' && activeId) renderChat();
+    }
+
+    async function terminateSessions() {
+      if (!confirm('Завершить все другие сессии? Это действие нельзя отменить.')) return;
+      playClick();
+      if (typeof liveBackend !== 'undefined' && liveBackend.isReady && liveBackend.isReady() && liveBackend.signOutOtherSessions) {
+        const res = await liveBackend.signOutOtherSessions();
+        if (res.ok) alert('Все другие сессии завершены.');
+        else alert('Не удалось завершить сессии: ' + (res.error || 'неизвестная ошибка'));
+      } else {
+        alert('Вы не подключены к Supabase — других активных сессий нет.');
       }
     }
 

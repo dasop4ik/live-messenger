@@ -14,7 +14,7 @@
         const div = document.createElement('div'); div.className = 'contact' + (c.id === activeId ? ' active' : '');
         let sc = ''; if (c.status === 'online') sc = 'status-online'; if (c.status === 'court') sc = 'status-court'; if (c.status === 'away') sc = 'status-away';
         let pt = c.phone || 'Hidden';
-        let ah = renderAvatar(c.avatar); if (privacySettings.avatar === 'nobody') ah = `<div style="font-size:16px;color:#ccc;">👤</div>`;
+        let ah = renderAvatar(c.avatar);
 
         let badgeHtml = '';
         if (unreadCounts[c.id] > 0) {
@@ -48,6 +48,14 @@
       if (c) liveBackend.markRead(c);
       renderContacts();
       renderChat();
+      // На телефоне открываем область чата поверх списка контактов.
+      document.body.classList.add('mobile-chat-open');
+    }
+
+    function mobileBackToList() {
+      playClick();
+      document.body.classList.remove('mobile-chat-open');
+      if (typeof contactProfilePopup !== 'undefined' && contactProfilePopup) contactProfilePopup.classList.remove('active');
     }
 
     function editContactFromList(id) {
@@ -56,13 +64,12 @@
       document.getElementById('contact-popup-title').innerHTML = `👤 ${c.name} <button class="edit-btn" onclick="toggleEditProfile(event, 'contact')">${translations[currentLang].edit}</button>`;
       document.getElementById('contact-view-mode').style.display = 'none'; document.getElementById('contact-edit-mode').style.display = 'block';
       document.getElementById('edit-c-phone-container').style.display = 'none';
-      document.getElementById('edit-c-role-container').style.display = 'none';
       document.getElementById('edit-c-bio-container').style.display = 'none';
       document.getElementById('edit-c-name').value = c.name || '';
       document.getElementById('edit-c-phone').value = c.phone || '';
-      document.getElementById('edit-c-role').value = c.role || '';
       document.getElementById('edit-c-bio').value = c.bio || '';
       contactProfilePopup.classList.add('active'); infoCloud.classList.remove('active');
+      document.body.classList.add('mobile-chat-open');
     }
     function deleteContact(id) {
       if (!confirm('Delete this contact?')) return; playTrashSound(); contactProfilePopup.classList.remove('active');
@@ -107,6 +114,9 @@
       avatarEl.innerHTML = c.avatar
         ? renderAvatar(c.avatar)
         : `<img src="${defaultAvatarUrl}" alt="avatar">`;
+      avatarEl.classList.add('clickable');
+      avatarEl.title = 'Открыть фото';
+      avatarEl.onclick = () => openAvatarViewer(id);
       document.getElementById('up-name').textContent = c.name || 'Без имени';
 
       const usernameEl = document.getElementById('up-username');
@@ -130,9 +140,8 @@
         rows.push(['Админ', c.admin || '—']);
         rows.push(['Участники', (c.members || []).join(', ') || '—']);
       } else {
-        if (c.phone) rows.push(['Телефон', privacySettings.phone === 'nobody' ? 'Скрыт' : c.phone]);
+        if (c.phone) rows.push(['Телефон', c.phone]);
         if (c.username) rows.push(['Username', '@' + c.username]);
-        if (c.role) rows.push(['Роль', c.role]);
         rows.push(['Статус', statusMap[c.status] || c.status || '—']);
         if (c.bio) rows.push(['О себе', c.bio]);
       }
@@ -151,6 +160,57 @@
       const id = fullProfileContactId;
       closeModal('modal-user-profile');
       if (id) selectContact(id);
+    }
+
+    // Полноэкранный просмотр аватара и его скачивание.
+    let avatarViewerUrl = '';
+    let avatarViewerName = 'avatar';
+
+    function openAvatarViewer(id) {
+      const c = contacts.find(x => x.id === id);
+      if (!c) return;
+      playClick();
+      avatarViewerUrl = c.avatar || defaultAvatarUrl;
+      avatarViewerName = c.name || c.username || 'avatar';
+      const img = document.getElementById('avatar-view-img');
+      img.src = avatarViewerUrl;
+      img.alt = avatarViewerName;
+      document.getElementById('avatar-view-title').textContent = avatarViewerName;
+      openModal('modal-avatar-viewer');
+    }
+
+    function triggerAvatarDownload(url, filename) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    async function downloadAvatar() {
+      if (!avatarViewerUrl) return;
+      playClick();
+      const safeName = String(avatarViewerName || 'avatar')
+        .replace(/[\\/:*?"<>|]+/g, '_').trim() || 'avatar';
+      try {
+        const res = await fetch(avatarViewerUrl);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        const type = (blob.type || '').split(';')[0];
+        let ext = 'png';
+        if (type.includes('jpeg')) ext = 'jpg';
+        else if (type.includes('webp')) ext = 'webp';
+        else if (type.includes('gif')) ext = 'gif';
+        else if (type.includes('svg')) ext = 'svg';
+        const objectUrl = URL.createObjectURL(blob);
+        triggerAvatarDownload(objectUrl, safeName + '.' + ext);
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+      } catch (e) {
+        // Если браузер не дал прочитать файл (CORS), пробуем обычную ссылку.
+        triggerAvatarDownload(avatarViewerUrl, safeName + '.png');
+      }
     }
 
     function triggerBotResponse() {

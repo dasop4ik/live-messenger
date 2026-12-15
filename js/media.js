@@ -59,6 +59,21 @@
     this.value = '';
   });
 
+    // Ленивая загрузка медиа, когда автозагрузка отключена в настройках.
+    function loadDeferredMedia(btn, url, kind) {
+      playClick();
+      let el;
+      if (kind === 'video') {
+        el = document.createElement('video');
+        el.src = url; el.controls = true; el.preload = 'metadata';
+      } else {
+        el = document.createElement('img');
+        el.src = url; el.alt = 'image'; el.loading = 'lazy';
+        el.onclick = () => openImageViewer(el.src);
+      }
+      btn.replaceWith(el);
+    }
+
     async function sendMedia(type, source, filename, contactId, duration) {
       const targetId = contactId || activeId;
       if (!targetId) {alert('Выберите контакт!'); return;}
@@ -514,27 +529,35 @@
       if (c) {c.muted = mutedContacts.has(activeId); liveBackend.updateContact(c);}
     }
 
-    function toggleBlock() {
+    async function toggleBlock() {
       if (!activeId) return;
-      playClick();
       const c = contacts.find(x => x.id === activeId);
-      if (blockedContacts.has(activeId)) {
-        blockedContacts.delete(activeId);
-        document.getElementById('block-btn').innerHTML = '🚫 Заблокировать';
-        document.getElementById('block-btn').style.background = 'rgba(255,0,0,.1)';
-        document.getElementById('block-btn').style.color = '#c00';
-        document.getElementById('inputArea').style.display = 'flex';
-        blockedNotice.style.display = 'none';
-      } else {
-        blockedContacts.add(activeId);
-        document.getElementById('block-btn').innerHTML = '✅ Разблокировать';
-        document.getElementById('block-btn').style.background = 'rgba(0,150,0,.1)';
-        document.getElementById('block-btn').style.color = '#009000';
-        document.getElementById('inputArea').style.display = 'none';
-        blockedNotice.style.display = 'block';
-      }
-      if (c) {c.blocked = blockedContacts.has(activeId); liveBackend.updateContact(c);}
+      if (!c) return;
+      if (c.isGroup) { alert('Блокировка доступна только для личных диалогов.'); return; }
+      playClick();
+      const wasBlocked = blockedContacts.has(activeId);
+      if (wasBlocked) blockedContacts.delete(activeId);
+      else blockedContacts.add(activeId);
+      const nextBlocked = !wasBlocked;
+      c.blocked = nextBlocked;
       renderChat();
+      if (liveBackend.isReady()) {
+        const res = await liveBackend.updateContact(c);
+        if (res && res.ok === false) {
+          // Не смогли сохранить на сервере — откатываем, чтобы состояние
+          // блокировки не разошлось с базой после перезагрузки.
+          if (wasBlocked) blockedContacts.add(activeId);
+          else blockedContacts.delete(activeId);
+          c.blocked = wasBlocked;
+          renderChat();
+          alert('Не удалось сохранить блокировку: ' + (res.error || 'ошибка сети'));
+          return;
+        }
+      }
+      if (nextBlocked) {
+        unreadCounts[activeId] = 0;
+        renderContacts();
+      }
     }
 
     function actionReply() {

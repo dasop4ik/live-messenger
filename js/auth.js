@@ -34,9 +34,11 @@
       document.getElementById('view-name').textContent = myProfile.name;
       document.getElementById('view-username').textContent = '@' + myProfile.username;
       document.getElementById('view-phone').textContent = myProfile.phone;
-      document.getElementById('view-role').textContent = myProfile.role;
+      const viewStatus = document.getElementById('view-status');
+      if (viewStatus) viewStatus.textContent = getStatusText(myProfile.status);
       document.getElementById('view-bio').textContent = myProfile.bio;
       document.getElementById('display-my-mood').textContent = getStatusText(myProfile.status);
+      if (typeof syncPrivacyFromProfile === 'function') syncPrivacyFromProfile();
 
       ensureBotExists();
       updateProfileDisplay(); renderStories(); renderContacts(); renderChat();
@@ -352,6 +354,7 @@
     async function logout() {
       if (!confirm('Выйти из аккаунта?')) return;
       playClick(); isLoggedIn = false; closeModal('modal-settings');
+      document.body.classList.remove('mobile-chat-open');
       if (liveBackend.isConfigured()) await liveBackend.signOut();
       myProfile.id = undefined;
       document.getElementById('main-window').classList.add('hidden');

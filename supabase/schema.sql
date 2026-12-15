@@ -19,10 +19,16 @@ create table if not exists public.profiles (
   role text not null default 'User',
   bio text not null default '',
   status text not null default 'online',
+  phone_visibility text not null default 'all',
+  avatar_visibility text not null default 'all',
   last_username_change bigint not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Для баз, созданных до появления настроек приватности.
+alter table public.profiles add column if not exists phone_visibility text not null default 'all';
+alter table public.profiles add column if not exists avatar_visibility text not null default 'all';
 
 -- ------------------------------------------------------------
 -- 2. Диалоги и участники
@@ -354,6 +360,32 @@ $$;
 
 grant execute on function public.is_conversation_member(uuid) to authenticated;
 
+-- Проверяет, заблокировал ли кто-то из собеседников отправителя.
+-- security definer нужен, чтобы политика RLS видела чужие строки contacts.
+create or replace function public.is_sender_blocked(conversation uuid, sender uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1
+    from public.contacts c
+    join public.conversation_members owner
+      on owner.conversation_id = c.conversation_id and owner.user_id = c.owner_id
+    join public.conversation_members peer
+      on peer.conversation_id = c.conversation_id and peer.user_id = sender
+    where c.conversation_id = conversation
+      and c.owner_id <> sender
+      and c.peer_id = sender
+      and c.blocked = true
+  );
+$$;
+
+revoke all on function public.is_sender_blocked(uuid, uuid) from public;
+grant execute on function public.is_sender_blocked(uuid, uuid) to authenticated;
+
 drop policy if exists "members_select" on public.conversation_members;
 create policy "members_select" on public.conversation_members
   for select to authenticated using (public.is_conversation_member(conversation_id));
@@ -392,7 +424,8 @@ create policy "messages_insert_member" on public.messages
   for insert to authenticated with check (
     sender_id = auth.uid() and
     exists (select 1 from public.conversation_members m
-            where m.conversation_id = conversation_id and m.user_id = auth.uid())
+            where m.conversation_id = conversation_id and m.user_id = auth.uid()) and
+    not public.is_sender_blocked(conversation_id, auth.uid())
   );
 
 drop policy if exists "messages_update_member" on public.messages;

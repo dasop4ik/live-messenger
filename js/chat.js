@@ -11,7 +11,7 @@
         return;
       }
       let st = c.isGroup ? 'Group' : (c.status === 'court' ? 'In Court' : translations[currentLang].online);
-      let ah = renderAvatar(c.avatar); if (privacySettings.avatar === 'nobody') ah = `<div style="font-size:16px;color:#ccc;">👤</div>`;
+      let ah = renderAvatar(c.avatar);
 
       chatTitleEl.innerHTML = `<div class="contact-avatar-container" style="width:28px;height:28px;font-size:16px;cursor:pointer;" onclick="event.stopPropagation(); openFullProfile('${c.id}')" title="Открыть профиль">${ah}</div><span style="cursor:pointer;" onclick="toggleContactProfile(event)">${c.name}</span> <span>[${st}]</span>`;
 
@@ -25,13 +25,16 @@
 
       // Update Profile Mute/Block Buttons
       document.getElementById('mute-btn').innerHTML = mutedContacts.has(activeId) ? '🔊 Включить звук' : '🔇 Заглушить';
-      document.getElementById('block-btn').innerHTML = blockedContacts.has(activeId) ? '✅ Разблокировать' : '🚫 Заблокировать';
+      const blockBtnEl = document.getElementById('block-btn');
+      // Блокировка имеет смысл только для личных диалогов.
+      blockBtnEl.style.display = c.isGroup ? 'none' : '';
+      blockBtnEl.innerHTML = blockedContacts.has(activeId) ? '✅ Разблокировать' : '🚫 Заблокировать';
       if (blockedContacts.has(activeId)) {
-        document.getElementById('block-btn').style.background = 'rgba(0,150,0,.1)';
-        document.getElementById('block-btn').style.color = '#009000';
+        blockBtnEl.style.background = 'rgba(0,150,0,.1)';
+        blockBtnEl.style.color = '#009000';
       } else {
-        document.getElementById('block-btn').style.background = 'rgba(255,0,0,.1)';
-        document.getElementById('block-btn').style.color = '#c00';
+        blockBtnEl.style.background = 'rgba(255,0,0,.1)';
+        blockBtnEl.style.color = '#c00';
       }
 
       // Render Pinned Message
@@ -57,8 +60,19 @@
           bubbleContent += `<div class="reply-quote"${jump}><b>${m.replyTo.name}</b>${m.replyTo.text}</div>`;
         }
 
-        if (m.type === 'image') bubbleContent += `<img src="${m.media}" alt="image" onclick="openImageViewer(this.src)">`;
-        else if (m.type === 'video') bubbleContent += `<video src="${m.media}" controls></video>`;
+        const autoPhoto = typeof autoDownload === 'undefined' || autoDownload.photo;
+        const autoVideo = typeof autoDownload === 'undefined' || autoDownload.video;
+        const autoAudio = typeof autoDownload === 'undefined' || autoDownload.audio;
+        if (m.type === 'image') {
+          bubbleContent += autoPhoto
+            ? `<img src="${m.media}" alt="image" loading="lazy" onclick="openImageViewer(this.src)">`
+            : `<button type="button" class="deferred-media" onclick="loadDeferredMedia(this,'${m.media}','image')">🖼 Фото • нажмите, чтобы загрузить</button>`;
+        }
+        else if (m.type === 'video') {
+          bubbleContent += autoVideo
+            ? `<video src="${m.media}" controls preload="metadata"></video>`
+            : `<button type="button" class="deferred-media" onclick="loadDeferredMedia(this,'${m.media}','video')">🎬 Видео • нажмите, чтобы загрузить</button>`;
+        }
         else if (m.type === 'audio') {
           const durText = typeof formatVoiceTime === 'function'
             ? formatVoiceTime(m.duration ? Math.round(m.duration) : 0) : '0:00';
@@ -73,7 +87,7 @@
                 <span class="voice-time">0:00</span>
                 <span class="voice-duration">${durText}</span>
               </div>
-              <audio preload="metadata" src="${m.media}"></audio>
+              <audio preload="${autoAudio ? 'metadata' : 'none'}" src="${m.media}"></audio>
             </div>
           </div>`;
         }
@@ -147,8 +161,7 @@
       messagesEl.dataset.contactId = activeId;
       if (wasNearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
       updateScrollBottomBtn();
-      const savedSize = document.getElementById('chat-text-size').value;
-      if (savedSize) document.querySelectorAll('.msg-bubble').forEach(b => b.style.fontSize = savedSize);
+      if (typeof applyChatTextSize === 'function') applyChatTextSize();
     }
 
     // --- Кнопка «вниз», как в Telegram ---
