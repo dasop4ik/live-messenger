@@ -7,6 +7,9 @@
     const CALL_SIGNAL_CHANNEL = 'live-messenger-calls';
     let callSignalChannel = null;
     let callSignalReady = null;
+    let callSignalSubscribed = false;
+    let callDbChannel = null;
+    const seenCallSignals = new Set();
 
     const CALL_ICONS = {
       micOn: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>`,
@@ -21,24 +24,98 @@
 
     function initCallSignaling() {
       ensureCallChannel();
+      ensureCallDbChannel();
+      cleanupOldCallSignals();
+    }
+
+    // Резервный канал сигналинга через таблицу call_signals + Realtime
+    // postgres_changes. Broadcast быстрый, но может не дойти (например, если
+    // подписка на общий broadcast-канал не успела установиться) — тогда
+    // сигнал придёт из базы. Дубликаты отсекаются по sid.
+    function ensureCallDbChannel() {
+      if (!liveBackend || !liveBackend.isReady || !liveBackend.isReady()) return;
+      if (callDbChannel) return;
+      const client = liveBackend.client();
+      if (!client || !myProfile.id) return;
+      callDbChannel = client
+        .channel('live-messenger-call-db-' + myProfile.id)
+        .on('postgres_changes', {
+          event: 'INSERT', schema: 'public', table: 'call_signals',
+          filter: 'to_id=eq.' + myProfile.id
+        }, payload => {
+          const row = payload && payload.new;
+          if (!row) return;
+          handleCallSignal({
+            sid: row.id,
+            from: row.from_id,
+            to: row.to_id,
+            kind: row.kind,
+            callId: row.call_id,
+            sdp: row.sdp || undefined,
+            candidate: row.candidate || undefined
+          });
+        })
+        .subscribe();
+    }
+
+    function cleanupOldCallSignals() {
+      try {
+        const client = liveBackend.client && liveBackend.client();
+        if (!client) return;
+        const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+        client.from('call_signals').delete().lt('created_at', cutoff).then(() => { }).catch(() => { });
+      } catch (e) { }
+    }
+
+    function scheduleCallSignalCleanup(callId) {
+      if (!callId) return;
+      setTimeout(() => {
+        try {
+          const client = liveBackend.client && liveBackend.client();
+          if (client && liveBackend.isReady && liveBackend.isReady()) {
+            client.from('call_signals').delete().eq('call_id', callId).then(() => { }).catch(() => { });
+          }
+        } catch (e) { }
+      }, 60000);
     }
 
     function ensureCallChannel() {
       if (!liveBackend || !liveBackend.isReady || !liveBackend.isReady()) return Promise.resolve(false);
-      if (callSignalChannel) return callSignalReady || Promise.resolve(true);
+      if (callSignalChannel && callSignalSubscribed) return Promise.resolve(true);
+      if (callSignalChannel && callSignalReady) return callSignalReady;
       const client = liveBackend.client();
       if (!client) return Promise.resolve(false);
-      callSignalChannel = client.channel(CALL_SIGNAL_CHANNEL, { config: { broadcast: { self: false } } });
-      callSignalChannel.on('broadcast', { event: 'call-signal' }, message => {
+      const ch = client.channel(CALL_SIGNAL_CHANNEL, { config: { broadcast: { self: false } } });
+      ch.on('broadcast', { event: 'call-signal' }, message => {
         const payload = message && message.payload;
         if (!payload || !payload.from || !myProfile.id) return;
         if (payload.to !== myProfile.id) return;
         handleCallSignal(payload);
       });
+      callSignalChannel = ch;
+      callSignalSubscribed = false;
       callSignalReady = new Promise(resolve => {
-        callSignalChannel.subscribe(status => {
-          if (status === 'SUBSCRIBED') resolve(true);
-          else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') resolve(false);
+        let settled = false;
+        const finish = ok => { if (settled) return; settled = true; resolve(ok); };
+        const drop = () => {
+          try { client.removeChannel(ch); } catch (e) { }
+          if (callSignalChannel === ch) { callSignalChannel = null; callSignalReady = null; callSignalSubscribed = false; }
+        };
+        const timer = setTimeout(() => {
+          if (callSignalChannel === ch && !callSignalSubscribed) { finish(false); drop(); }
+        }, 7000);
+        ch.subscribe(status => {
+          if (callSignalChannel !== ch) return;
+          if (status === 'SUBSCRIBED') {
+            clearTimeout(timer);
+            callSignalSubscribed = true;
+            finish(true);
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            clearTimeout(timer);
+            callSignalSubscribed = false;
+            finish(false);
+            drop();
+          }
         });
       });
       return callSignalReady;
@@ -46,11 +123,36 @@
 
     async function sendCallSignal(to, kind, data) {
       if (!to || !liveBackend || !liveBackend.isReady || !liveBackend.isReady()) return;
+      const payload = Object.assign({
+        sid: liveBackend.newId(),
+        from: myProfile.id,
+        to: to,
+        kind: kind,
+        callId: callState.callId
+      }, data || {});
+      // Резервная запись в базу: дойдёт через postgres_changes, даже если
+      // broadcast-сообщение потерялось.
+      try {
+        const client = liveBackend.client && liveBackend.client();
+        if (client && payload.callId) {
+          client.from('call_signals').insert({
+            id: payload.sid,
+            from_id: payload.from,
+            to_id: payload.to,
+            call_id: payload.callId,
+            kind: payload.kind,
+            sdp: payload.sdp || null,
+            candidate: payload.candidate || null
+          }).then(res => {
+            if (res && res.error) console.warn('call_signals insert', res.error.message);
+          }).catch(() => { });
+        }
+      } catch (e) { }
       try {
         const ready = await ensureCallChannel();
-        if (!ready || !callSignalChannel) return;
-        const payload = Object.assign({ from: myProfile.id, to: to, kind: kind, callId: callState.callId }, data || {});
-        await callSignalChannel.send({ type: 'broadcast', event: 'call-signal', payload: payload });
+        if (ready && callSignalChannel) {
+          await callSignalChannel.send({ type: 'broadcast', event: 'call-signal', payload: payload });
+        }
       } catch (e) {
         console.warn('sendCallSignal', e);
       }
@@ -62,7 +164,13 @@
         try { liveBackend.client().removeChannel(callSignalChannel); } catch (e) { }
         callSignalChannel = null;
         callSignalReady = null;
+        callSignalSubscribed = false;
       }
+      if (callDbChannel) {
+        try { liveBackend.client().removeChannel(callDbChannel); } catch (e) { }
+        callDbChannel = null;
+      }
+      seenCallSignals.clear();
     }
 
     function baseCallState() {
@@ -204,6 +312,7 @@
       }
       clearCallTimers();
       stopAllCallMedia();
+      scheduleCallSignalCleanup(callId);
       const overlay = document.getElementById('call-overlay');
       if (statusText && opts.delay) {
         setCallStatus(statusText);
@@ -423,6 +532,8 @@
         })();
       }
       setCallControls('incoming');
+      // Сообщаем звонящему, что входящий звонок реально дошёл до собеседника.
+      sendCallSignal(p.from, 'ringing', { callId: p.callId });
       playRingSound();
       callState.ringInterval = setInterval(playRingSound, 2500);
       callState.connectTimeout = setTimeout(() => {
@@ -434,8 +545,23 @@
 
     function handleCallSignal(p) {
       if (!p || !p.from || p.from === myProfile.id) return;
+      // Один и тот же сигнал может прийти и через Broadcast, и из базы.
+      if (p.sid) {
+        if (seenCallSignals.has(p.sid)) return;
+        seenCallSignals.add(p.sid);
+        if (seenCallSignals.size > 500) {
+          const first = seenCallSignals.values().next();
+          if (!first.done) seenCallSignals.delete(first.value);
+        }
+      }
       if (p.kind === 'offer') { handleIncomingOffer(p); return; }
       if (callState.ending) return;
+      if (p.kind === 'ringing') {
+        if (callState.active && callState.role === 'caller' && callState.callId === p.callId && !callState.connected) {
+          setCallStatus('Идёт вызов…');
+        }
+        return;
+      }
       if (p.kind === 'answer') { handleAnswer(p); return; }
       if (p.kind === 'ice') { handleRemoteIce(p); return; }
       if (p.kind === 'hangup') {
@@ -463,8 +589,17 @@
       const c = contacts.find(x => x.id === activeId);
       if (!c || callState.active || callState.ending) return;
       playClick();
-      if (!isRealCallAvailable(c)) {
+      const cloudMode = !!(liveBackend && liveBackend.isConfigured && liveBackend.isConfigured());
+      if (c.id === botId || !cloudMode) {
         startDemoCall(c);
+        return;
+      }
+      if (c.isGroup) {
+        alert('Групповые звонки пока не поддерживаются — позвоните собеседнику в личном чате.');
+        return;
+      }
+      if (!isRealCallAvailable(c)) {
+        alert('Не удалось определить аккаунт собеседника для звонка. Удалите контакт и добавьте его заново (или попросите собеседника открыть чат с вами).');
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -482,12 +617,10 @@
         stream.getTracks().forEach(t => t.stop());
         return;
       }
-      const ready = await ensureCallChannel();
-      if (!ready) {
-        stream.getTracks().forEach(t => t.stop());
-        alert('Нет связи с сервером для звонка. Проверьте подключение к интернету.');
-        return;
-      }
+      // Сигналинг идёт двумя путями (Broadcast + таблица call_signals),
+      // поэтому не требуем, чтобы broadcast-канал был готов прямо сейчас.
+      ensureCallChannel();
+      ensureCallDbChannel();
       resetCallState();
       const callId = liveBackend.newId();
       callState.active = true;

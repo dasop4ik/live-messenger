@@ -125,6 +125,23 @@ create index if not exists conversation_members_user_idx on public.conversation_
 create index if not exists stories_expires_idx on public.stories (expires_at);
 
 -- ------------------------------------------------------------
+-- 5b. Сигналы звонков (резервный канал доставки offer/answer/ICE)
+-- ------------------------------------------------------------
+create table if not exists public.call_signals (
+  id uuid primary key,
+  from_id uuid not null references public.profiles (id) on delete cascade,
+  to_id uuid not null references public.profiles (id) on delete cascade,
+  call_id uuid not null,
+  kind text not null,
+  sdp text,
+  candidate jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists call_signals_to_idx on public.call_signals (to_id, created_at);
+create index if not exists call_signals_call_idx on public.call_signals (call_id);
+
+-- ------------------------------------------------------------
 -- 6. Автоматическое создание профиля при регистрации
 -- ------------------------------------------------------------
 create or replace function public.handle_new_user()
@@ -473,6 +490,22 @@ drop policy if exists "stories_delete_own" on public.stories;
 create policy "stories_delete_own" on public.stories
   for delete to authenticated using (user_id = auth.uid());
 
+-- call_signals: отправитель пишет только от своего имени, читать и удалять
+-- сигналы могут только отправитель и получатель.
+alter table public.call_signals enable row level security;
+
+drop policy if exists "call_signals_select" on public.call_signals;
+create policy "call_signals_select" on public.call_signals
+  for select to authenticated using (to_id = auth.uid() or from_id = auth.uid());
+
+drop policy if exists "call_signals_insert" on public.call_signals;
+create policy "call_signals_insert" on public.call_signals
+  for insert to authenticated with check (from_id = auth.uid());
+
+drop policy if exists "call_signals_delete" on public.call_signals;
+create policy "call_signals_delete" on public.call_signals
+  for delete to authenticated using (from_id = auth.uid() or to_id = auth.uid());
+
 -- ------------------------------------------------------------
 -- 10. Realtime
 -- ------------------------------------------------------------
@@ -493,6 +526,10 @@ begin
   if not exists (select 1 from pg_publication_tables
                  where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'stories') then
     alter publication supabase_realtime add table public.stories;
+  end if;
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'call_signals') then
+    alter publication supabase_realtime add table public.call_signals;
   end if;
   if not exists (select 1 from pg_publication_tables
                  where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'profiles') then
