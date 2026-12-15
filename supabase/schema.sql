@@ -440,9 +440,30 @@ create policy "messages_delete_sender" on public.messages
   for delete to authenticated using (sender_id = auth.uid());
 
 -- stories: читают все авторизованные, пишут/удаляют только свои
+-- stories: story is visible only to its author and the author's contacts
+-- (users the author added to their own contact list). security definer reads
+-- contacts bypassing contacts_select_own RLS.
+create or replace function public.can_view_story(author uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select auth.uid() = author or exists (
+    select 1 from public.contacts c
+    where c.owner_id = author
+      and c.peer_id = auth.uid()
+      and c.is_group = false
+  );
+$$;
+
+revoke all on function public.can_view_story(uuid) from public;
+grant execute on function public.can_view_story(uuid) to authenticated;
+
 drop policy if exists "stories_select" on public.stories;
 create policy "stories_select" on public.stories
-  for select to authenticated using (true);
+  for select to authenticated using (public.can_view_story(user_id));
 
 drop policy if exists "stories_insert_own" on public.stories;
 create policy "stories_insert_own" on public.stories

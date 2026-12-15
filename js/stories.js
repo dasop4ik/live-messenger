@@ -1,7 +1,14 @@
     function renderStories() {
       const bar = document.getElementById('stories-bar');
       const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
-      stories = stories.filter(s => s.timestamp > dayAgo);
+      // Показываем только свои истории и истории контактов. В облачном
+      // режиме доступ дополнительно ограничен RLS на сервере (stories_select):
+      // история видна автору и тем, кто есть в контактах автора.
+      stories = stories.filter(s => {
+        if (!(s.timestamp > dayAgo)) return false;
+        if (s.mine || s.author === myProfile.name) return true;
+        return contacts.some(c => !c.isGroup && (c.name === s.author || (s.username && c.username === s.username)));
+      });
       
       bar.innerHTML = `<div class="story-item my-story" onclick="openAddStoryModal()"><div class="story-avatar" id="my-story-avatar">${renderAvatar(myProfile.avatar)}</div><div class="story-name" data-i18n="my_story">${translations[currentLang].my_story}</div></div>`;
       

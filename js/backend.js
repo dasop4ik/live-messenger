@@ -450,6 +450,28 @@ window.liveBackend = (function () {
     const byConversation = {};
     rows.forEach(r => { if (r.conversation_id) byConversation[r.conversation_id] = r; });
 
+    // Восстанавливаем peer_id для личных диалогов, если в старой записи
+    // контакта он оказался пустым: без него не работают звонки и live-синхронизация.
+    const peerByConv = {};
+    allMembers.forEach(m => {
+      if (m.user_id !== me && !peerByConv[m.conversation_id]) peerByConv[m.conversation_id] = m.user_id;
+    });
+    const peerFixes = [];
+    rows.forEach(r => {
+      if (r.is_group || !r.conversation_id) return;
+      const resolvedPeer = peerByConv[r.conversation_id];
+      if (resolvedPeer && r.peer_id !== resolvedPeer) {
+        r.peer_id = resolvedPeer;
+        peerFixes.push({ id: r.id, peer_id: resolvedPeer });
+      }
+    });
+    if (peerFixes.length) {
+      peerFixes.forEach(fix => {
+        client.from('contacts').update({ peer_id: fix.peer_id }).eq('id', fix.id)
+          .then(() => { }).catch(() => { });
+      });
+    }
+
     // Для каждого диалога, в котором мы состоим, но которого ещё нет в адресной
     // книге (например, собеседник написал первым), создаём контакт.
     const missing = [];
@@ -599,6 +621,7 @@ window.liveBackend = (function () {
       const p = byId[s.user_id] || null;
       stories.push({
         id: s.id,
+        mine: s.user_id === myProfile.id,
         username: (p && p.username) || s.username || s.author,
         author: (p && p.display_name) || s.author,
         avatar: (p && p.avatar) || s.avatar,

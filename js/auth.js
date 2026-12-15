@@ -41,6 +41,7 @@
       if (typeof syncPrivacyFromProfile === 'function') syncPrivacyFromProfile();
 
       ensureBotExists();
+      if (typeof initCallSignaling === 'function') initCallSignaling();
       updateProfileDisplay(); renderStories(); renderContacts(); renderChat();
 
       const dot = document.getElementById('my-status-dot');
@@ -355,6 +356,7 @@
       if (!confirm('Выйти из аккаунта?')) return;
       playClick(); isLoggedIn = false; closeModal('modal-settings');
       document.body.classList.remove('mobile-chat-open');
+      if (typeof cleanupCalls === 'function') cleanupCalls();
       if (liveBackend.isConfigured()) await liveBackend.signOut();
       myProfile.id = undefined;
       document.getElementById('main-window').classList.add('hidden');

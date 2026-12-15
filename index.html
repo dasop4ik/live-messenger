@@ -3,16 +3,16 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Live Messenger</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='bubble-grad' x1='0%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2366ccff'/%3E%3Cstop offset='100%25' stop-color='%230066ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M 50 15 C 20 15 10 35 10 50 C 10 65 20 75 30 75 L 25 90 L 45 75 C 50 76 80 75 90 50 C 95 35 80 15 50 15 Z' fill='url(%23bubble-grad)' stroke='%230044cc' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M 20 50 L 35 50 L 45 30 L 55 70 L 65 45 L 80 45' fill='none' stroke='%23fff' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/base.css?v=20261214-6">
-  <link rel="stylesheet" href="css/animations.css?v=20261214-6">
-  <link rel="stylesheet" href="css/layout.css?v=20261214-6">
-  <link rel="stylesheet" href="css/components.css?v=20261214-6">
-  <link rel="stylesheet" href="css/modals.css?v=20261214-6">
-  <link rel="stylesheet" href="css/viewer.css?v=20261214-6">
-  <link rel="stylesheet" href="css/responsive.css?v=20261214-6">
+  <link rel="stylesheet" href="css/base.css?v=20261215-1">
+  <link rel="stylesheet" href="css/animations.css?v=20261215-1">
+  <link rel="stylesheet" href="css/layout.css?v=20261215-1">
+  <link rel="stylesheet" href="css/components.css?v=20261215-1">
+  <link rel="stylesheet" href="css/modals.css?v=20261215-1">
+  <link rel="stylesheet" href="css/viewer.css?v=20261215-1">
+  <link rel="stylesheet" href="css/responsive.css?v=20261215-1">
 </head>
 
 <body>
@@ -987,6 +987,8 @@
       </div>
       <div class="call-center">
         <div class="call-center-avatar" id="call-center-avatar"></div>
+        <video class="call-remote-video" id="call-remote-video" autoplay playsinline muted></video>
+        <audio class="call-remote-audio" id="call-remote-audio" autoplay></audio>
         <div class="call-screen-share" id="call-screen-share">
           <video id="screen-share-video" autoplay playsinline></video>
         </div>
@@ -1019,7 +1021,22 @@
               <line x1="12" y1="17" x2="12" y2="21" />
             </svg>
           </button>
-          <button class="call-control-btn red" onclick="endCall()">
+          <button class="call-control-btn green" id="call-accept-btn" onclick="acceptCall()" title="Принять" style="display:none;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path
+                d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+            </svg>
+          </button>
+          <button class="call-control-btn red" id="call-decline-btn" onclick="declineCall()" title="Отклонить" style="display:none;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path
+                d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+              <line x1="1" y1="1" x2="23" y2="23" />
+            </svg>
+          </button>
+          <button class="call-control-btn red" id="call-hangup-btn" onclick="endCall()" title="Завершить">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <path
@@ -1034,28 +1051,28 @@
 
 
   <!-- Supabase client (vendored) -->
-  <script src="js/vendor/supabase.js?v=20261214-6"></script>
+  <script src="js/vendor/supabase.js?v=20261215-1"></script>
 
   <!-- App configuration and data layer -->
-  <script src="js/config.js?v=20261214-6"></script>
-  <script src="js/backend.js?v=20261214-6"></script>
+  <script src="js/config.js?v=20261215-1"></script>
+  <script src="js/backend.js?v=20261215-1"></script>
 
   <!-- Localization and shared state -->
-  <script src="js/i18n.js?v=20261214-6"></script>
-  <script src="js/state.js?v=20261214-6"></script>
+  <script src="js/i18n.js?v=20261215-1"></script>
+  <script src="js/state.js?v=20261215-1"></script>
 
   <!-- Features -->
-  <script src="js/auth.js?v=20261214-6"></script>
-  <script src="js/profile.js?v=20261214-6"></script>
-  <script src="js/stories.js?v=20261214-6"></script>
-  <script src="js/media.js?v=20261214-6"></script>
-  <script src="js/contacts.js?v=20261214-6"></script>
-  <script src="js/chat.js?v=20261214-6"></script>
-  <script src="js/calls.js?v=20261214-6"></script>
-  <script src="js/modals.js?v=20261214-6"></script>
-  <script src="js/profile-settings.js?v=20261214-6"></script>
-  <script src="js/groups.js?v=20261214-6"></script>
-  <script src="js/app.js?v=20261214-6"></script>
+  <script src="js/auth.js?v=20261215-1"></script>
+  <script src="js/profile.js?v=20261215-1"></script>
+  <script src="js/stories.js?v=20261215-1"></script>
+  <script src="js/media.js?v=20261215-1"></script>
+  <script src="js/contacts.js?v=20261215-1"></script>
+  <script src="js/chat.js?v=20261215-1"></script>
+  <script src="js/calls.js?v=20261215-1"></script>
+  <script src="js/modals.js?v=20261215-1"></script>
+  <script src="js/profile-settings.js?v=20261215-1"></script>
+  <script src="js/groups.js?v=20261215-1"></script>
+  <script src="js/app.js?v=20261215-1"></script>
 </body>
 
 </html>
