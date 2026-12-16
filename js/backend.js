@@ -65,7 +65,8 @@ window.liveBackend = (function () {
     if (m.includes('duplicate key') && m.includes('login_key')) return 'Аккаунт с таким логином уже существует';
     if (m.includes('email not confirmed')) return 'Email не подтверждён. Отключите подтверждение email в Supabase → Authentication → Providers → Email.';
     if (m.includes('password should be at least')) return 'Пароль должен быть не менее 6 символов';
-    if (m.includes('failed to fetch') || m.includes('networkerror')) return 'Нет связи с Supabase. Проверьте интернет и URL проекта.';
+    if (m.includes('failed to fetch') || m.includes('networkerror') || m.includes('load failed') || m.includes('network request failed')) return 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.';
+    if (m.includes('rate limit') || m.includes('too many requests') || m.includes('security purposes')) return 'Слишком много попыток. Подождите минуту и попробуйте снова.';
     return message;
   }
 
@@ -269,6 +270,15 @@ window.liveBackend = (function () {
     });
     if (error) return { ok: false, error: translateError(error.message) };
     if (!data.session) {
+      // При включённом autoconfirm Supabase для уже занятого логина возвращает
+      // пользователя без identities и без сессии. Не путаем это с подтверждением email.
+      const identities = data.user && Array.isArray(data.user.identities) ? data.user.identities : [];
+      if (data.user && identities.length === 0) {
+        return {
+          ok: false,
+          error: 'Аккаунт с таким логином уже существует. Войдите в него или восстановите пароль.'
+        };
+      }
       return {
         ok: false,
         error: 'Supabase требует подтверждение email. Отключите Confirm email в Authentication → Providers → Email и попробуйте снова.'
@@ -276,23 +286,42 @@ window.liveBackend = (function () {
     }
     authSession = data.session;
     if (client.realtime && client.realtime.setAuth) client.realtime.setAuth(authSession.access_token);
+    const extraMeta = {
+      login_key: info.loginKey,
+      username: info.username,
+      display_name: info.displayName || info.name || info.username,
+      phone: info.phone,
+      avatar: info.avatar,
+      role: info.role,
+      bio: info.bio,
+      status: info.status,
+      last_username_change: info.lastUsernameChange || Date.now()
+    };
     let profile = null;
     try {
-      profile = await ensureProfile(data.user, {
-        login_key: info.loginKey,
-        username: info.username,
-        display_name: info.displayName || info.name || info.username,
-        phone: info.phone,
-        avatar: info.avatar,
-        role: info.role,
-        bio: info.bio,
-        status: info.status,
-        last_username_change: info.lastUsernameChange || Date.now()
-      });
-      applyProfile(profile);
+      profile = await ensureProfile(data.user, extraMeta);
+    } catch (e) {
+      // Аккаунт уже создан и сессия есть — не показываем ошибку регистрации
+      // из-за сбоя загрузки профиля, входим с данными из метаданных.
+      console.warn('ensureProfile after signUp', e);
+      profile = {
+        id: data.user.id,
+        login_key: extraMeta.login_key,
+        username: extraMeta.username,
+        display_name: extraMeta.display_name,
+        phone: extraMeta.phone || null,
+        avatar: extraMeta.avatar || null,
+        role: extraMeta.role || 'User',
+        bio: extraMeta.bio || '',
+        status: extraMeta.status || 'online',
+        last_username_change: Number(extraMeta.last_username_change || Date.now())
+      };
+    }
+    applyProfile(profile);
+    try {
       await loadAppData();
     } catch (e) {
-      return { ok: false, error: translateError(e.message) };
+      console.warn('loadAppData after signUp', e);
     }
     return { ok: true, profile: mapProfile(profile) };
   }
@@ -330,10 +359,27 @@ window.liveBackend = (function () {
     let profile = null;
     try {
       profile = await ensureProfile(data.user);
-      applyProfile(profile);
+    } catch (e) {
+      console.warn('ensureProfile after signIn', e);
+      const meta = Object.assign({}, data.user.user_metadata || {});
+      profile = {
+        id: data.user.id,
+        login_key: meta.login_key || data.user.email || data.user.id,
+        username: meta.username || 'user',
+        display_name: meta.display_name || meta.name || meta.username || 'User',
+        phone: meta.phone || null,
+        avatar: meta.avatar || null,
+        role: meta.role || 'User',
+        bio: meta.bio || '',
+        status: meta.status || 'online',
+        last_username_change: Number(meta.last_username_change || 0)
+      };
+    }
+    applyProfile(profile);
+    try {
       await loadAppData();
     } catch (e) {
-      return { ok: false, error: translateError(e.message) };
+      console.warn('loadAppData after signIn', e);
     }
     return { ok: true, profile: mapProfile(profile) };
   }
@@ -344,13 +390,36 @@ window.liveBackend = (function () {
     authSession = data && data.session ? data.session : null;
     if (!authSession) return null;
     if (client.realtime && client.realtime.setAuth) client.realtime.setAuth(authSession.access_token);
-    const row = await ensureProfile(authSession.user);
+    let row = null;
+    try {
+      row = await ensureProfile(authSession.user);
+    } catch (e) {
+      console.warn('ensureProfile after login', e);
+      row = currentProfile || null;
+    }
+    if (!row) {
+      // Сессия есть, а профиль не загрузился — собираем минимальный из
+      // метаданных пользователя, чтобы вход/регистрация не зависали.
+      const meta = Object.assign({}, authSession.user.user_metadata || {});
+      row = {
+        id: authSession.user.id,
+        login_key: meta.login_key || authSession.user.email || authSession.user.id,
+        username: meta.username || 'user',
+        display_name: meta.display_name || meta.name || meta.username || 'User',
+        phone: meta.phone || null,
+        avatar: meta.avatar || null,
+        role: meta.role || 'User',
+        bio: meta.bio || '',
+        status: meta.status || 'online',
+        last_username_change: Number(meta.last_username_change || 0)
+      };
+    }
     // Синхронизируем профиль ДО загрузки данных: от myProfile.name зависит
     // разметка опросов и реакций.
     applyProfile(row);
-    await loadAppData();
-    subscribe();
-    subscribeTyping();
+    try { await loadAppData(); } catch (e) { console.warn('loadAppData after login', e); }
+    try { subscribe(); } catch (e) { console.warn('subscribe', e); }
+    try { subscribeTyping(); } catch (e) { console.warn('subscribeTyping', e); }
     return mapProfile(row);
   }
 

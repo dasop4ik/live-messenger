@@ -43,6 +43,20 @@
         const el = document.getElementById(id);
         if (el) el.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); doLogin();} });
       });
+      // На телефоне клавиатура уменьшает видимую область. Поднимаем поле,
+      // в которое печатают, чтобы его и кнопку под ним не закрывала клавиатура.
+      const loginOverlay = document.getElementById('login-overlay');
+      if (loginOverlay) {
+        loginOverlay.addEventListener('focusin', e => {
+          const el = e.target;
+          if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+          if (window.innerWidth > 768) return;
+          setTimeout(() => {
+            try { el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+            catch (err) { try { el.scrollIntoView(); } catch (e2) {} }
+          }, 300);
+        });
+      }
       document.getElementById('display-my-name').textContent = myProfile.name;
       document.getElementById('view-name').textContent = myProfile.name;
       initAppSettings();

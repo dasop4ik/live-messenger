@@ -658,6 +658,9 @@
     overflow-y: auto;
     align-items: flex-start;
     padding-top: max(10px, env(safe-area-inset-top, 0px));
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: 90px;
+    -webkit-overflow-scrolling: touch;
   }
 
   .login-box {
@@ -692,6 +695,30 @@
 
   .register-section input {
     font-size: 16px;
+  }
+
+  /* Ссылки «Регистрация» / «Забыли пароль?» на телефоне должны иметь
+     достаточно большую область нажатия. */
+  .login-box .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 2px 4px;
+  }
+
+  .login-box .footer-links a {
+    display: inline-block;
+    padding: 9px 12px;
+    line-height: 20px;
+  }
+
+  .register-tabs {
+    gap: 2px;
+  }
+
+  .register-tab {
+    padding: 10px 8px;
   }
 }
 
