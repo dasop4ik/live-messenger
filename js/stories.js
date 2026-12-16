@@ -85,7 +85,7 @@
       if (!text && !pendingStoryImage) return;
       const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
       const myRecentStories = stories.filter(s => s.author === myProfile.name && s.timestamp > dayAgo);
-      if (myRecentStories.length >= 15) { alert('❌ Вы не можете опубликовать больше 15 историй за 24 часа!'); return; }
+      if (myRecentStories.length >= 15) { alert('Вы не можете опубликовать больше 15 историй за 24 часа!'); return; }
       playClick();
       let image = pendingStoryImage;
       if (image && liveBackend.isReady()) {

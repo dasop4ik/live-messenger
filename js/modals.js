@@ -42,12 +42,12 @@
       playClick();
       if (archivedContacts.has(activeId)) {
         archivedContacts.delete(activeId);
-        document.getElementById('archive-contact-btn').innerHTML = '📁 В архив';
+        document.getElementById('archive-contact-btn').innerHTML = `${ic('folder')} В архив`;
         document.getElementById('archive-contact-btn').style.background = 'rgba(74,144,226,.1)';
         document.getElementById('archive-contact-btn').style.color = '#4a90e2';
       } else {
         archivedContacts.add(activeId);
-        document.getElementById('archive-contact-btn').innerHTML = '📂 Из архива';
+        document.getElementById('archive-contact-btn').innerHTML = `${ic('folderOpen')} Из архива`;
         document.getElementById('archive-contact-btn').style.background = 'rgba(255,150,0,.1)';
         document.getElementById('archive-contact-btn').style.color = '#ff9800';
       }

@@ -348,7 +348,7 @@
       playClick(); const container = document.getElementById('poll-options-container');
       const count = container.querySelectorAll('.poll-option-input').length + 1;
       const row = document.createElement('div'); row.className = 'poll-option-row';
-      row.innerHTML = `<input type="text" class="poll-option-input" placeholder="Вариант ${count}"><button class="poll-remove-btn" onclick="this.parentElement.remove()">✕</button>`;
+      row.innerHTML = `<input type="text" class="poll-option-input" placeholder="Вариант ${count}"><button class="poll-remove-btn" onclick="this.parentElement.remove()"><span data-icon="close"></span></button>`;
       container.appendChild(row); row.querySelector('input').focus();
     }
     function createPoll() {
@@ -522,10 +522,10 @@
       const c = contacts.find(x => x.id === activeId);
       if (mutedContacts.has(activeId)) {
         mutedContacts.delete(activeId);
-        document.getElementById('mute-btn').innerHTML = '🔇 Заглушить';
+        document.getElementById('mute-btn').innerHTML = `${ic('volumeOff')} Заглушить`;
       } else {
         mutedContacts.add(activeId);
-        document.getElementById('mute-btn').innerHTML = '🔊 Включить звук';
+        document.getElementById('mute-btn').innerHTML = `${ic('volumeOn')} Включить звук`;
       }
       if (c) {c.muted = mutedContacts.has(activeId); liveBackend.updateContact(c);}
     }
@@ -646,6 +646,7 @@
       msg.editedAt = new Date().toISOString();
       closeModal('modal-edit-message');
       renderChat();
+      if (activeId === 'saved_messages' && typeof persistSavedMessages === 'function') persistSavedMessages();
       const target = msg;
       editingMsg = null;
       if (liveBackend.isReady()) {
@@ -702,6 +703,7 @@
       if (!confirm('Удалить это сообщение?')) return; playTrashSound();
       liveBackend.deleteMessage(contextTargetMsg.id);
       threads[activeId] = threads[activeId].filter(m => m.id !== contextTargetMsg.id); renderChat(); contextMenu.classList.remove('active');
+      if (activeId === 'saved_messages' && typeof persistSavedMessages === 'function') persistSavedMessages();
     }
 
     function promoteMember(groupId, memberName) {

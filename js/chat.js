@@ -10,13 +10,15 @@
         if (sb) { sb.classList.remove('visible'); sb.style.display = 'none'; }
         return;
       }
-      let st = c.isGroup ? 'Group' : (c.status === 'court' ? 'In Court' : translations[currentLang].online);
+      let st = c.isSaved ? 'Заметки' : (c.isGroup ? 'Group' : (c.status === 'court' ? 'In Court' : translations[currentLang].online));
       let ah = renderAvatar(c.avatar);
 
       chatTitleEl.innerHTML = `<div class="contact-avatar-container" style="width:28px;height:28px;font-size:16px;cursor:pointer;" onclick="event.stopPropagation(); openFullProfile('${c.id}')" title="Открыть профиль">${ah}</div><span style="cursor:pointer;" onclick="toggleContactProfile(event)">${c.name}</span> <span>[${st}]</span>`;
 
       viewContactProfileBtn.style.display = 'flex';
-      if (callBtn) callBtn.style.display = 'flex';
+      if (callBtn) callBtn.style.display = c.isSaved ? 'none' : 'flex';
+      const chatSearchBtn = document.getElementById('chat-search-btn');
+      if (chatSearchBtn) chatSearchBtn.style.display = c.isSaved ? 'none' : 'flex';
 
       // Check Blocked
       const isBlocked = blockedContacts.has(activeId);
@@ -24,11 +26,13 @@
       blockedNotice.style.display = isBlocked ? 'block' : 'none';
 
       // Update Profile Mute/Block Buttons
-      document.getElementById('mute-btn').innerHTML = mutedContacts.has(activeId) ? '🔊 Включить звук' : '🔇 Заглушить';
+      document.getElementById('mute-btn').innerHTML = `${ic(mutedContacts.has(activeId) ? 'volumeOn' : 'volumeOff')} ${mutedContacts.has(activeId) ? 'Включить звук' : 'Заглушить'}`;
       const blockBtnEl = document.getElementById('block-btn');
       // Блокировка имеет смысл только для личных диалогов.
-      blockBtnEl.style.display = c.isGroup ? 'none' : '';
-      blockBtnEl.innerHTML = blockedContacts.has(activeId) ? '✅ Разблокировать' : '🚫 Заблокировать';
+      blockBtnEl.style.display = (c.isGroup || c.isSaved) ? 'none' : '';
+      blockBtnEl.innerHTML = blockedContacts.has(activeId) ? `${ic('checkCircle')} Разблокировать` : `${ic('ban')} Заблокировать`;
+      const muteBtnEl = document.getElementById('mute-btn');
+      if (muteBtnEl) muteBtnEl.style.display = c.isSaved ? 'none' : '';
       if (blockedContacts.has(activeId)) {
         blockBtnEl.style.background = 'rgba(0,150,0,.1)';
         blockBtnEl.style.color = '#009000';
@@ -66,12 +70,12 @@
         if (m.type === 'image') {
           bubbleContent += autoPhoto
             ? `<img src="${m.media}" alt="image" loading="lazy" onclick="openImageViewer(this.src)">`
-            : `<button type="button" class="deferred-media" onclick="loadDeferredMedia(this,'${m.media}','image')">🖼 Фото • нажмите, чтобы загрузить</button>`;
+            : `<button type="button" class="deferred-media" onclick="loadDeferredMedia(this,'${m.media}','image')">${ic('image')} Фото • нажмите, чтобы загрузить</button>`;
         }
         else if (m.type === 'video') {
           bubbleContent += autoVideo
             ? `<video src="${m.media}" controls preload="metadata"></video>`
-            : `<button type="button" class="deferred-media" onclick="loadDeferredMedia(this,'${m.media}','video')">🎬 Видео • нажмите, чтобы загрузить</button>`;
+            : `<button type="button" class="deferred-media" onclick="loadDeferredMedia(this,'${m.media}','video')">${ic('video')} Видео • нажмите, чтобы загрузить</button>`;
         }
         else if (m.type === 'audio') {
           const durText = typeof formatVoiceTime === 'function'
@@ -91,7 +95,7 @@
             </div>
           </div>`;
         }
-        else if (m.type === 'file') bubbleContent += `<a href="${m.media}" download="${m.filename || 'file'}" class="file-attachment">📄 ${m.filename || 'Файл'}</a>`;
+        else if (m.type === 'file') bubbleContent += `<a href="${m.media}" download="${m.filename || 'file'}" class="file-attachment">${ic('file')} ${m.filename || 'Файл'}</a>`;
         else if (m.type === 'location') {
           bubbleContent += `
           <a href="${m.locationData.link}" target="_blank" class="location-attachment">
@@ -134,7 +138,7 @@
         // NEW: Read status for my messages
         let readIcon = '';
         if (m.who === 'me') {
-          readIcon = m.read ? '<span class="read-status read">✓✓</span>' : '<span class="read-status unread">✓</span>';
+          readIcon = m.read ? `<span class="read-status read" title="Прочитано">${ic('checkDouble')}</span>` : `<span class="read-status unread" title="Отправлено">${ic('check')}</span>`;
         }
 
         const editedMark = m.editedAt ? ' <span class="edited-mark" title="Изменено">изм.</span>' : '';
@@ -162,6 +166,7 @@
       if (wasNearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
       updateScrollBottomBtn();
       if (typeof applyChatTextSize === 'function') applyChatTextSize();
+      if (typeof refreshChatSearchHighlights === 'function' && typeof chatSearchOpen !== 'undefined' && chatSearchOpen) refreshChatSearchHighlights();
     }
 
     // --- Кнопка «вниз», как в Telegram ---

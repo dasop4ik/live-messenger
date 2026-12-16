@@ -489,6 +489,8 @@ window.liveBackend = (function () {
     const me = uid();
     const botContact = (typeof contacts !== 'undefined') ? contacts.find(c => c.id === botId) : null;
     const botThread = (typeof threads !== 'undefined') ? threads[botId] : null;
+    const savedContact = (typeof contacts !== 'undefined') ? contacts.find(c => c.id === 'saved_messages') : null;
+    const savedThread = (typeof threads !== 'undefined') ? threads['saved_messages'] : null;
 
     const { data: contactRows, error: contactsError } = await client
       .from('contacts').select('*').eq('owner_id', me).order('created_at', { ascending: true });
@@ -635,6 +637,10 @@ window.liveBackend = (function () {
       if (c) newThreads[c.id].push(mapMessage(row));
     });
 
+    if (savedContact) {
+      if (!newContacts.find(c => c.id === 'saved_messages')) newContacts.unshift(savedContact);
+      newThreads['saved_messages'] = savedThread || [];
+    }
     if (botContact) {
       if (!newContacts.find(c => c.id === botId)) newContacts.unshift(botContact);
       newThreads[botId] = botThread || [];
@@ -864,6 +870,10 @@ window.liveBackend = (function () {
     if (typeof renderChat === 'function') renderChat();
     // Своё сообщение всегда показываем сразу, даже если история прокручена вверх.
     if (typeof messagesEl !== 'undefined' && messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (contactId === 'saved_messages') {
+      if (typeof persistSavedMessages === 'function') persistSavedMessages();
+      return;
+    }
     if (contactId === botId) {
       if (typeof triggerBotResponse === 'function') triggerBotResponse();
       return;
@@ -890,6 +900,10 @@ window.liveBackend = (function () {
   }
 
   async function persistMessage(contactId, msgObj) {
+    if (contactId === 'saved_messages') {
+      if (typeof persistSavedMessages === 'function') persistSavedMessages();
+      return;
+    }
     if (!isReady() || !msgObj || !msgObj.id) return;
     const row = {};
     if (msgObj.type === 'poll') {

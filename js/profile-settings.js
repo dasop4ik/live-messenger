@@ -43,7 +43,7 @@
           const weekMs = 7 * 24 * 60 * 60 * 1000;
           if (Date.now() - lastChange < weekMs) {
             const daysLeft = Math.ceil((weekMs - (Date.now() - lastChange)) / (24 * 60 * 60 * 1000));
-            alert(`❌ Вы можете менять username только раз в неделю.\nСледующая попытка через ${daysLeft} дн.`);
+            alert(`Вы можете менять username только раз в неделю.\nСледующая попытка через ${daysLeft} дн.`);
             return;
           }
 
@@ -78,7 +78,7 @@
             status: myProfile.status,
             lastUsernameChange: myProfile.lastUsernameChange
           });
-          if (!res.ok) { alert('❌ ' + res.error); return; }
+          if (!res.ok) { alert('' + res.error); return; }
           liveBackend.applyProfile(res.profile);
         }
 
@@ -114,7 +114,9 @@
       if (event && event.stopPropagation) event.stopPropagation(); playClick();
       if (contactProfilePopup.classList.contains('active')) {contactProfilePopup.classList.remove('active'); return;}
       const c = contacts.find(x => x.id === activeId); if (!c) return;
-      document.getElementById('contact-popup-title').innerHTML = `👤 ${c.name} <button class="edit-btn" onclick="toggleEditProfile(event, 'contact')">${translations[currentLang].edit}</button>`;
+      document.getElementById('contact-popup-title').innerHTML = `${ic('user')} ${c.name}`;
+      const popupEditBtn = document.querySelector('#contact-profile-popup h3 .edit-btn');
+      if (popupEditBtn) popupEditBtn.style.display = c.isSaved ? 'none' : '';
       document.getElementById('contact-view-mode').style.display = 'block';
       document.getElementById('contact-edit-mode').style.display = 'none';
       if (c.isGroup) {
@@ -129,10 +131,10 @@
           const isAdmin = c.admin === memberName; const amIAdmin = c.admin === myProfile.name;
           let actionsHtml = '';
           if (amIAdmin && !isAdmin && memberName !== myProfile.name) {
-            actionsHtml = `<button onclick="promoteMember('${c.id}', '${memberName}')">👑</button><button onclick="kickMember('${c.id}', '${memberName}')" style="color:red;">✕</button>`;
+            actionsHtml = `<button class="icon-only" onclick="promoteMember('${c.id}', '${memberName}')" title="Сделать администратором">${ic('crown')}</button><button class="icon-only" onclick="kickMember('${c.id}', '${memberName}')" style="color:red;" title="Исключить">${ic('close')}</button>`;
           }
           const row = document.createElement('div'); row.className = 'member-row';
-          row.innerHTML = `<span>${memberName} ${isAdmin ? '👑' : ''}</span> <div class="actions">${actionsHtml}</div>`;
+          row.innerHTML = `<span>${memberName} ${isAdmin ? ic('crown') : ''}</span> <div class="actions">${actionsHtml}</div>`;
           listEl.appendChild(row);
         });
       } else {
@@ -147,11 +149,11 @@
         document.getElementById('cp-bio').textContent = c.bio || 'Hidden.';
         document.getElementById('cp-members-container').style.display = 'none';
         if (archivedContacts.has(activeId)) {
-          document.getElementById('archive-contact-btn').innerHTML = '📂 Из архива';
+          document.getElementById('archive-contact-btn').innerHTML = `${ic('folderOpen')} Из архива`;
           document.getElementById('archive-contact-btn').style.background = 'rgba(255,150,0,.1)';
           document.getElementById('archive-contact-btn').style.color = '#ff9800';
         } else {
-          document.getElementById('archive-contact-btn').innerHTML = '📁 В архив';
+          document.getElementById('archive-contact-btn').innerHTML = `${ic('folder')} В архив`;
           document.getElementById('archive-contact-btn').style.background = 'rgba(74,144,226,.1)';
           document.getElementById('archive-contact-btn').style.color = '#4a90e2';
         }
@@ -159,6 +161,16 @@
       contactProfilePopup.classList.add('active');
       infoCloud.classList.remove('active'); statusMenu.classList.remove('active');
       const dot = document.getElementById('my-status-dot'); if (dot) dot.classList.remove('menu-open');
+      const editModeBtn = document.getElementById('contact-edit-mode');
+      const archBtn = document.getElementById('archive-contact-btn');
+      const actBtns = document.getElementById('contact-actions-buttons');
+      if (c.isSaved) {
+        if (archBtn) archBtn.style.display = 'none';
+        if (actBtns) actBtns.style.display = 'none';
+      } else {
+        if (archBtn) archBtn.style.display = '';
+        if (actBtns) actBtns.style.display = 'flex';
+      }
     }
     document.addEventListener('click', e => {
       if (!infoCloud.contains(e.target) && !e.target.closest('.cloud-btn')) infoCloud.classList.remove('active');

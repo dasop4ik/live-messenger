@@ -2,15 +2,44 @@
       contactListEl.innerHTML = '';
       const rawQ = document.getElementById('search-input').value.toLowerCase().trim();
       const q = rawQ.startsWith('@') ? rawQ.slice(1) : rawQ;
+      const folder = (typeof activeFolder !== 'undefined' && activeFolder) ? activeFolder : 'all';
 
-      contacts.filter(c => {
-        if (archivedContacts.has(c.id)) return false;
+      const filtered = contacts.filter(c => {
+        const isArchived = archivedContacts.has(c.id);
+        if (folder === 'archive') { if (!isArchived) return false; }
+        else if (isArchived) return false;
+        if (folder === 'groups' && !c.isGroup) return false;
+        if (folder === 'private' && c.isGroup) return false;
+        if (folder === 'unread' && !(unreadCounts[c.id] > 0)) return false;
         if (!q) return true;
-        const matchName = c.name.toLowerCase().includes(q);
+        if (c.isSaved) return 'избранное сохранённые заметки saved'.includes(q);
+        const matchName = (c.name || '').toLowerCase().includes(q);
         const matchPhone = c.phone && c.phone.toLowerCase().includes(q);
         const matchUsername = c.username && c.username.toLowerCase().includes(q);
         return matchName || matchPhone || matchUsername;
-      }).forEach(c => {
+      });
+
+      const isPinnedChat = c => typeof pinnedChats !== 'undefined' && pinnedChats.has(c.id);
+      filtered.sort((a, b) => {
+        const pa = isPinnedChat(a) ? 1 : 0, pb = isPinnedChat(b) ? 1 : 0;
+        if (pa !== pb) return pb - pa;
+        const sa = a.isSaved ? 1 : 0, sb = b.isSaved ? 1 : 0;
+        return sb - sa;
+      });
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'contacts-empty';
+        empty.textContent = folder === 'archive' ? 'Архив пуст'
+          : folder === 'unread' ? 'Нет непрочитанных чатов'
+          : folder === 'groups' ? 'Нет групповых чатов'
+          : folder === 'private' ? 'Нет личных чатов'
+          : 'Ничего не найдено';
+        contactListEl.appendChild(empty);
+        return;
+      }
+
+      filtered.forEach(c => {
         const div = document.createElement('div'); div.className = 'contact' + (c.id === activeId ? ' active' : '');
         let sc = ''; if (c.status === 'online') sc = 'status-online'; if (c.status === 'court') sc = 'status-court'; if (c.status === 'away') sc = 'status-away';
         let pt = c.phone || 'Hidden';
@@ -20,17 +49,28 @@
         if (unreadCounts[c.id] > 0) {
           badgeHtml = `<span class="unread-badge">${unreadCounts[c.id]}</span>`;
         }
+        const pinned = isPinnedChat(c);
 
-        const subline = c.username ? `@${c.username} · ${pt}` : `📞 ${pt}`;
+        const subline = c.isSaved
+          ? 'Заметки и сохранённые сообщения'
+          : (c.username ? `@${c.username} · ${pt}` : `${ic('phone')} ${pt}`);
 
-        div.innerHTML = `<div class="contact-avatar-container" onclick="event.stopPropagation(); openFullProfile('${c.id}')">${ah}</div><div class="contact-info" onclick="event.stopPropagation(); selectContact('${c.id}')"><div class="contact-name">${c.name} ${badgeHtml}</div><div class="contact-phone">${subline}</div></div><div class="contact-status ${sc}"></div><div class="contact-actions"><div class="edit-contact-btn" title="Edit">✏️</div><div class="delete-btn" title="Delete">🗑️</div></div>`;
+        const pinBtnHtml = `<div class="pin-contact-btn${pinned ? ' active' : ''}" title="${pinned ? 'Открепить чат' : 'Закрепить чат'}">${ic('pin')}</div>`;
+        const actionsHtml = c.isSaved
+          ? `<div class="contact-actions">${pinBtnHtml}</div>`
+          : `<div class="contact-actions">${pinBtnHtml}<div class="edit-contact-btn" title="Изменить">${ic('edit')}</div><div class="delete-btn" title="Удалить">${ic('trash')}</div></div>`;
+        const namePrefix = c.isSaved ? `${ic('bookmarkFill')} ` : (pinned ? `${ic('pin')} ` : '');
 
-        if (c.id !== botId) {
-          div.querySelector('.edit-contact-btn').onclick = e => {e.stopPropagation(); editContactFromList(c.id);};
-        } else {
-          div.querySelector('.edit-contact-btn').style.display = 'none';
+        div.innerHTML = `<div class="contact-avatar-container" onclick="event.stopPropagation(); openFullProfile('${c.id}')">${ah}</div><div class="contact-info" onclick="event.stopPropagation(); selectContact('${c.id}')"><div class="contact-name">${namePrefix}${c.name} ${badgeHtml}</div><div class="contact-phone">${subline}</div></div><div class="contact-status ${sc}"></div>${actionsHtml}`;
+
+        const pinEl = div.querySelector('.pin-contact-btn');
+        if (pinEl) pinEl.onclick = e => {e.stopPropagation(); togglePinChat(c.id);};
+        if (!c.isSaved) {
+          const editEl = div.querySelector('.edit-contact-btn');
+          if (editEl) editEl.onclick = e => {e.stopPropagation(); editContactFromList(c.id);};
+          const delEl = div.querySelector('.delete-btn');
+          if (delEl) delEl.onclick = e => {e.stopPropagation(); deleteContact(c.id);};
         }
-        div.querySelector('.delete-btn').onclick = e => {e.stopPropagation(); deleteContact(c.id);};
         contactListEl.appendChild(div);
       });
     }
@@ -39,6 +79,7 @@
       // Сохраняем черновик текущего чата и восстанавливаем черновик нового.
       if (typeof saveDraft === 'function') saveDraft();
       if (typeof hideTypingIndicator === 'function') hideTypingIndicator();
+      if (typeof closeChatSearch === 'function') closeChatSearch(true);
       activeId = id;
       unreadCounts[id] = 0; // Reset unread
       contactProfilePopup.classList.remove('active');
@@ -61,7 +102,7 @@
     function editContactFromList(id) {
       playClick(); activeId = id; unreadCounts[id] = 0; renderContacts(); renderChat();
       const c = contacts.find(x => x.id === id); if (!c) return;
-      document.getElementById('contact-popup-title').innerHTML = `👤 ${c.name} <button class="edit-btn" onclick="toggleEditProfile(event, 'contact')">${translations[currentLang].edit}</button>`;
+      document.getElementById('contact-popup-title').innerHTML = `${ic('user')} ${c.name}`;
       document.getElementById('contact-view-mode').style.display = 'none'; document.getElementById('contact-edit-mode').style.display = 'block';
       document.getElementById('edit-c-phone-container').style.display = 'none';
       document.getElementById('edit-c-bio-container').style.display = 'none';
@@ -151,7 +192,7 @@
       ).join('');
 
       const msgBtn = document.getElementById('up-message-btn');
-      msgBtn.textContent = c.isGroup ? '💬 Открыть чат' : '💬 Написать';
+      msgBtn.innerHTML = c.isGroup ? `${ic('chat')} Открыть чат` : `${ic('message')} Написать`;
 
       openModal('modal-user-profile');
     }

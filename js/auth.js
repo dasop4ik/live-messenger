@@ -2,7 +2,7 @@
       if (!contacts.find(c => c.id === botId)) {
         contacts.unshift({
           id: botId,
-          name: 'Live Bot 🤖',
+          name: 'Live Bot',
           phone: '+7 (000) 000-00-00',
           status: 'online',
           avatar: botAvatar,
@@ -41,6 +41,7 @@
       if (typeof syncPrivacyFromProfile === 'function') syncPrivacyFromProfile();
 
       ensureBotExists();
+      if (typeof ensureSavedContact === 'function') ensureSavedContact();
       if (typeof initCallSignaling === 'function') initCallSignaling();
       updateProfileDisplay(); renderStories(); renderContacts(); renderChat();
 
@@ -117,7 +118,7 @@
       if (!password) {passwordInput.classList.add('input-error'); hasEmpty = true;}
 
       if (hasEmpty) {
-        errEl.textContent = '❌ Заполните все поля: логин и пароль';
+        errEl.textContent = 'Заполните все поля: логин и пароль';
         errEl.classList.add('show'); return;
       }
 
@@ -147,7 +148,7 @@
         const localAccount = getUserDatabase()[username];
         if (!(localAccount && localAccount.password === password)) {
           usernameInput.classList.add('input-error');
-          errEl.textContent = '❌ ' + (remoteError || 'Неверный логин или пароль');
+          errEl.textContent = (remoteError || 'Неверный логин или пароль');
           errEl.classList.add('show');
           return;
         }
@@ -159,13 +160,13 @@
 
       if (!account) {
         usernameInput.classList.add('input-error');
-        errEl.textContent = '❌ Аккаунт «' + username + '» не найден. Зарегистрируйтесь.';
+        errEl.textContent = 'Аккаунт «' + username + '» не найден. Зарегистрируйтесь.';
         errEl.classList.add('show'); return;
       }
 
       if (account.password !== password) {
         passwordInput.classList.add('input-error');
-        errEl.textContent = '❌ Неверный пароль';
+        errEl.textContent = 'Неверный пароль';
         errEl.classList.add('show'); return;
       }
 
@@ -214,7 +215,7 @@
           loginKey: phone, password, displayName: name, username, phone,
           avatar, role: 'User', bio, status: selectedLoginStatus, lastUsernameChange
         });
-        if (!res.ok) {errEl.textContent = '❌ ' + res.error; errEl.classList.add('show'); return;}
+        if (!res.ok) {errEl.textContent = res.error; errEl.classList.add('show'); return;}
         liveBackend.applyProfile(res.profile);
         myProfile.status = selectedLoginStatus;
         ensureBotExists();
@@ -282,7 +283,7 @@
             phone: profile.phone, avatar: profile.avatar, role: profile.role, bio: profile.bio,
             status: selectedLoginStatus, lastUsernameChange: profile.lastUsernameChange
           });
-          if (!reg.ok) {errEl.textContent = '❌ ' + reg.error; errEl.classList.add('show'); return;}
+          if (!reg.ok) {errEl.textContent = reg.error; errEl.classList.add('show'); return;}
           liveBackend.applyProfile(reg.profile);
           myProfile.status = selectedLoginStatus;
           ensureBotExists();
@@ -328,7 +329,7 @@
           phone: '+7 (000) 000-00-00', avatar, role: 'Google User', bio,
           status: selectedLoginStatus, lastUsernameChange
         });
-        if (!res.ok) {errEl.textContent = '❌ ' + res.error; errEl.classList.add('show'); return;}
+        if (!res.ok) {errEl.textContent = res.error; errEl.classList.add('show'); return;}
         liveBackend.applyProfile(res.profile);
         myProfile.status = selectedLoginStatus;
         ensureBotExists();

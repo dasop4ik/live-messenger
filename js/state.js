@@ -111,8 +111,9 @@
     function applyChatWallpaper() {
       const messagesEl = document.getElementById('messages');
       if (!messagesEl) return;
-      const allowed = ['default', 'telegram', 'nature', 'abstract', 'plain'];
-      const wp = allowed.includes(appSettings.wallpaper) ? appSettings.wallpaper : 'default';
+      const allowed = ['default', 'structured', 'telegram', 'nature', 'abstract', 'plain'];
+      let wp = allowed.includes(appSettings.wallpaper) ? appSettings.wallpaper : 'default';
+      if (wp === 'structured' || wp === 'telegram') wp = 'telegram';
       messagesEl.className = 'messages chat-theme-' + wp;
     }
 
@@ -132,7 +133,8 @@
       setVal('privacy-avatar', privacySettings.avatar);
       setChk('notif-desktop', notificationSettings.desktop);
       setChk('notif-preview', notificationSettings.preview);
-      setVal('chat-wallpaper', appSettings.wallpaper);
+      const wpVal = appSettings.wallpaper === 'telegram' ? 'structured' : appSettings.wallpaper;
+      setVal('chat-wallpaper', wpVal);
       setVal('chat-text-size', appSettings.textSize);
       setChk('auto-photo', autoDownload.photo);
       setChk('auto-video', autoDownload.video);
@@ -239,12 +241,12 @@
       let body = 'Новое сообщение';
       if (notificationSettings.preview) {
         if (msg.type === 'text' || !msg.type) body = msg.text || 'Сообщение';
-        else if (msg.type === 'audio') body = '🎤 Голосовое сообщение';
-        else if (msg.type === 'image') body = '🖼 Фото';
-        else if (msg.type === 'video') body = '🎬 Видео';
-        else if (msg.type === 'poll') body = '📊 Опрос';
-        else if (msg.type === 'location') body = '📍 Геолокация';
-        else body = '📎 Вложение';
+        else if (msg.type === 'audio') body = 'Голосовое сообщение';
+        else if (msg.type === 'image') body = 'Фото';
+        else if (msg.type === 'video') body = 'Видео';
+        else if (msg.type === 'poll') body = 'Опрос';
+        else if (msg.type === 'location') body = 'Геолокация';
+        else body = 'Вложение';
         if (body.length > 120) body = body.slice(0, 117) + '…';
       }
       try {

@@ -7,7 +7,7 @@
       if (liveBackend.isConfigured()) {
         const res = await liveBackend.addContact(phone);
         if (!res.ok) {
-          errEl.textContent = '❌ ' + res.error;
+          errEl.textContent = res.error;
           errEl.classList.add('show');
           return;
         }
@@ -22,7 +22,7 @@
       }
 
       const db = getMessengerDB();
-      if (!db[phone]) {errEl.textContent = '❌ Пользователь с таким номером не найден в мессенджере!'; errEl.classList.add('show'); return;}
+      if (!db[phone]) {errEl.textContent = 'Пользователь с таким номером не найден в мессенджере!'; errEl.classList.add('show'); return;}
       const userData = db[phone];
       const nid = 'contact_' + Date.now();
       contacts.push({id: nid, name: userData.name, phone: phone, status: 'online', mood: 'User', avatar: userData.avatar, username: userData.username || '', role: 'User', bio: 'Привет!'});
@@ -52,7 +52,7 @@
 
       if (liveBackend.isConfigured()) {
         const res = await liveBackend.createGroup(name, values, names);
-        if (!res.ok) {alert('❌ ' + res.error); return;}
+        if (!res.ok) {alert(res.error); return;}
         const c = res.contact;
         contacts.push(c);
         threads[c.id] = [];
