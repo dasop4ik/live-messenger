@@ -61,6 +61,7 @@
       document.getElementById('view-name').textContent = myProfile.name;
       initAppSettings();
       updateProfileDisplay(); renderContacts(); renderChat(); renderStories();
+      if (typeof updateChatActionButton === 'function') updateChatActionButton();
 
       // Если в браузере сохранена сессия Supabase — сразу входим в мессенджер.
       if (liveBackend.isConfigured()) {

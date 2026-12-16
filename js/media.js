@@ -33,6 +33,7 @@
       inputEl.value = inputEl.value.substring(0, startPos) + emoji + inputEl.value.substring(endPos, inputEl.value.length);
       inputEl.focus();
       inputEl.selectionStart = inputEl.selectionEnd = startPos + emoji.length;
+      inputEl.dispatchEvent(new Event('input', {bubbles: true}));
       playClick();
     }
 
@@ -201,8 +202,9 @@
       voiceContactId = null;
       const banner = document.getElementById('recordingBanner');
       if (banner) banner.classList.remove('active');
-      const btn = document.getElementById('voiceBtn');
+      const btn = document.getElementById('chatActionBtn');
       if (btn) btn.classList.remove('recording');
+      if (typeof updateChatActionButton === 'function') updateChatActionButton();
       const timer = document.getElementById('recordingTimer');
       if (timer) timer.textContent = '00:00';
     }
@@ -243,8 +245,7 @@
 
       const banner = document.getElementById('recordingBanner');
       if (banner) banner.classList.add('active');
-      const btn = document.getElementById('voiceBtn');
-      if (btn) btn.classList.add('recording');
+      if (typeof updateChatActionButton === 'function') updateChatActionButton();
       const timer = document.getElementById('recordingTimer');
       if (timer) timer.textContent = '00:00';
 

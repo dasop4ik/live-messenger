@@ -385,6 +385,7 @@
       pinnedMessages = {};
       drafts = {};
       if (typeof inputEl !== 'undefined') inputEl.value = '';
+      if (typeof updateChatActionButton === 'function') updateChatActionButton();
       try { localStorage.removeItem('Live_drafts'); } catch (e) { }
       if (typeof hideTypingIndicator === 'function') hideTypingIndicator();
     }

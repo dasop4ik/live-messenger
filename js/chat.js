@@ -183,6 +183,32 @@
 
     messagesEl.addEventListener('scroll', updateScrollBottomBtn);
 
+    function updateChatActionButton() {
+      const btn = document.getElementById('chatActionBtn');
+      if (!btn) return;
+      const recording = typeof voiceRecorder !== 'undefined' && !!voiceRecorder;
+      const hasText = !!(inputEl && inputEl.value.trim());
+      const showSend = hasText && !recording;
+      btn.classList.toggle('is-send', showSend);
+      btn.classList.toggle('is-voice', !showSend);
+      btn.classList.toggle('recording', recording);
+      const title = recording ? 'Остановить и отправить' : (showSend ? 'Отправить' : 'Голосовое сообщение');
+      btn.title = title;
+      btn.setAttribute('aria-label', title);
+    }
+
+    function handleChatAction() {
+      if (typeof voiceRecorder !== 'undefined' && voiceRecorder) {
+        stopAndSendVoice();
+        return;
+      }
+      if (inputEl && inputEl.value.trim()) {
+        sendMessage();
+      } else {
+        startVoiceRecording();
+      }
+    }
+
     function sendMessage() {
       const text = inputEl.value.trim(); if (!text || !activeId) return;
       if (blockedContacts.has(activeId)) return;
@@ -193,9 +219,9 @@
       inputEl.value = '';
       clearDraft(activeId);
       hideTypingIndicator();
+      updateChatActionButton();
       liveBackend.enqueueMessage(activeId, msgObj);
     }
-    document.getElementById('send-btn').onclick = sendMessage;
     inputEl.addEventListener('keydown', e => {if (e.key === 'Enter' && !e.shiftKey) {e.preventDefault(); sendMessage();} });
     document.getElementById('search-input').addEventListener('input', renderContacts);
 
@@ -211,6 +237,7 @@
     }
     function restoreDraft(id) {
       inputEl.value = drafts[id] || '';
+      if (typeof updateChatActionButton === 'function') updateChatActionButton();
     }
     function clearDraft(id) {
       if (!id) return;
@@ -240,6 +267,7 @@
       if (typingHideTimer) { clearTimeout(typingHideTimer); typingHideTimer = null; }
     }
     inputEl.addEventListener('input', () => {
+      if (typeof updateChatActionButton === 'function') updateChatActionButton();
       saveDraft();
       if (!activeId) return;
       const c = contacts.find(x => x.id === activeId);

@@ -349,14 +349,14 @@
     border-radius: 10px;
   }
 
-  .gavel-btn {
+  .chat-action-btn {
     width: 42px;
     height: 42px;
   }
 
-  .gavel-btn svg {
-    width: 36px;
-    height: 36px;
+  .chat-action-btn .action-icon {
+    width: 21px;
+    height: 21px;
   }
 
   .tool-btn {
@@ -777,18 +777,18 @@
     min-height: 36px;
   }
 
-  .gavel-btn,
+  .chat-action-btn,
   .tool-btn {
     height: 36px;
   }
 
-  .gavel-btn {
-    width: 38px;
+  .chat-action-btn {
+    width: 36px;
   }
 
-  .gavel-btn svg {
-    width: 30px;
-    height: 30px;
+  .chat-action-btn .action-icon {
+    width: 18px;
+    height: 18px;
   }
 
   .messages {
