@@ -98,8 +98,14 @@
         let settled = false;
         const finish = ok => { if (settled) return; settled = true; resolve(ok); };
         const drop = () => {
+          // Сначала отвязываем канал, иначе removeChannel вызовет status-колбэк
+          // CLOSED, и drop() уйдёт в бесконечную рекурсию.
+          if (callSignalChannel === ch) {
+            callSignalChannel = null;
+            callSignalReady = null;
+            callSignalSubscribed = false;
+          }
           try { client.removeChannel(ch); } catch (e) { }
-          if (callSignalChannel === ch) { callSignalChannel = null; callSignalReady = null; callSignalSubscribed = false; }
         };
         const timer = setTimeout(() => {
           if (callSignalChannel === ch && !callSignalSubscribed) { finish(false); drop(); }
@@ -161,14 +167,16 @@
     function cleanupCalls() {
       if (callState.active || callState.ending) finishCall(null, {});
       if (callSignalChannel) {
-        try { liveBackend.client().removeChannel(callSignalChannel); } catch (e) { }
+        const ch = callSignalChannel;
         callSignalChannel = null;
         callSignalReady = null;
         callSignalSubscribed = false;
+        try { liveBackend.client().removeChannel(ch); } catch (e) { }
       }
       if (callDbChannel) {
-        try { liveBackend.client().removeChannel(callDbChannel); } catch (e) { }
+        const dbCh = callDbChannel;
         callDbChannel = null;
+        try { liveBackend.client().removeChannel(dbCh); } catch (e) { }
       }
       seenCallSignals.clear();
     }
