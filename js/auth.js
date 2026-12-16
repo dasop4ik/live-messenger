@@ -368,6 +368,14 @@
       document.getElementById('login-username').classList.remove('input-error');
       document.getElementById('login-password').classList.remove('input-error');
       document.getElementById('login-error').classList.remove('show');
+      // Очищаем поля регистрации, чтобы после выхода не оставались данные
+      // предыдущего аккаунта (иначе легко случайно ввести склеенный номер).
+      ['phone-reg-number', 'phone-reg-name', 'phone-reg-username', 'phone-reg-password',
+        'gh-username', 'gh-display-username', 'gh-password',
+        'gg-email', 'gg-username', 'gg-password'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.value = ''; el.classList.remove('input-error'); }
+      });
       contacts = [];
       threads = {};
       activeId = null;
