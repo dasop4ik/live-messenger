@@ -44,6 +44,17 @@ window.liveBackend = (function () {
     });
   }
 
+  function normalizePhoneKey(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    if (!/^[+\d][\d\s()\-]+$/.test(trimmed)) return trimmed;
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length === 11 && (digits[0] === '7' || digits[0] === '8')) return '+7' + digits.slice(1);
+    if (digits.length === 10) return '+7' + digits;
+    if (digits.length >= 7) return '+' + digits;
+    return trimmed;
+  }
+
   function loginKeyToEmail(loginKey) {
     const bytes = new TextEncoder().encode(String(loginKey).trim().toLowerCase());
     let hex = '';
@@ -250,24 +261,31 @@ window.liveBackend = (function () {
 
   async function signUp(info) {
     if (!client) return { ok: false, error: 'Supabase не настроен' };
-    const email = loginKeyToEmail(info.loginKey);
-    const { data, error } = await client.auth.signUp({
-      email,
-      password: info.password,
-      options: {
-        data: {
-          login_key: info.loginKey,
-          username: info.username,
-          display_name: info.displayName || info.name || info.username,
-          phone: info.phone || null,
-          avatar: info.avatar || null,
-          role: info.role || 'User',
-          bio: info.bio || '',
-          status: info.status || 'online',
-          last_username_change: Number(info.lastUsernameChange || Date.now())
+    const loginKey = normalizePhoneKey(info.loginKey);
+    const phone = info.phone ? normalizePhoneKey(info.phone) : null;
+    const email = loginKeyToEmail(loginKey);
+    let data, error;
+    try {
+      ({ data, error } = await client.auth.signUp({
+        email,
+        password: info.password,
+        options: {
+          data: {
+            login_key: loginKey,
+            username: info.username,
+            display_name: info.displayName || info.name || info.username,
+            phone: phone || null,
+            avatar: info.avatar || null,
+            role: info.role || 'User',
+            bio: info.bio || '',
+            status: info.status || 'online',
+            last_username_change: Number(info.lastUsernameChange || Date.now())
+          }
         }
-      }
-    });
+      }));
+    } catch (e) {
+      return { ok: false, error: translateError(e && e.message ? e.message : String(e)) };
+    }
     if (error) return { ok: false, error: translateError(error.message) };
     if (!data.session) {
       // При включённом autoconfirm Supabase для уже занятого логина возвращает
@@ -287,10 +305,10 @@ window.liveBackend = (function () {
     authSession = data.session;
     if (client.realtime && client.realtime.setAuth) client.realtime.setAuth(authSession.access_token);
     const extraMeta = {
-      login_key: info.loginKey,
+      login_key: loginKey,
       username: info.username,
       display_name: info.displayName || info.name || info.username,
-      phone: info.phone,
+      phone: phone,
       avatar: info.avatar,
       role: info.role,
       bio: info.bio,
@@ -336,15 +354,28 @@ window.liveBackend = (function () {
     // заведомо неудачную попытку входа.
     try {
       const { data: resolved } = await client.rpc('resolve_login_key', { login: loginKey });
+      const normLogin = normalizePhoneKey(loginKey);
       if (resolved) {
         resolvedKey = resolved;
         email = loginKeyToEmail(resolved);
+      } else if (normLogin && normLogin !== loginKey) {
+        // Номер мог быть сохранён в старом формате — пробуем нормализованный вариант.
+        const { data: resolved2 } = await client.rpc('resolve_login_key', { login: normLogin });
+        if (resolved2) {
+          resolvedKey = resolved2;
+          email = loginKeyToEmail(resolved2);
+        }
       }
     } catch (e) {
       console.warn('resolve_login_key', e);
     }
 
-    let { data, error } = await client.auth.signInWithPassword({ email, password });
+    let data, error;
+    try {
+      ({ data, error } = await client.auth.signInWithPassword({ email, password }));
+    } catch (e) {
+      return { ok: false, error: translateError(e && e.message ? e.message : String(e)) };
+    }
 
     // На случай, если RPC недоступен — пробуем исходный вариант.
     if (error && resolvedKey && /invalid login credentials/i.test(error.message || '')) {
@@ -861,7 +892,7 @@ window.liveBackend = (function () {
   function enqueueMessage(contactId, msgObj) {
     if (typeof threads === 'undefined') return;
     if (typeof blockedContacts !== 'undefined' && blockedContacts.has(contactId)) {
-      alert('Вы заблокировали этого пользователя. Разблокируйте его в профиле, чтобы писать.');
+      showToast('Вы заблокировали этого пользователя. Разблокируйте его в профиле, чтобы писать.');
       return;
     }
     if (!threads[contactId]) threads[contactId] = [];
@@ -892,9 +923,9 @@ window.liveBackend = (function () {
       if (idx >= 0) list.splice(idx, 1);
       if (activeId === contactId && typeof renderChat === 'function') renderChat();
       if (error.code === '42501' || /row-level security/i.test(error.message || '')) {
-        alert('Сообщение не отправлено: пользователь ограничил переписку (возможно, вы заблокированы).');
+        showToast('Сообщение не отправлено: пользователь ограничил переписку (возможно, вы заблокированы).');
       } else {
-        alert('Сообщение не отправлено: ' + translateError(error.message));
+        showToast('Сообщение не отправлено: ' + translateError(error.message));
       }
     });
   }
@@ -1138,6 +1169,8 @@ window.liveBackend = (function () {
     uploadFile,
     uploadDataUrl,
     newId,
-    subscribe
+    subscribe,
+    translateError,
+    normalizePhoneKey
   };
 })();

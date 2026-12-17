@@ -1902,3 +1902,64 @@
       width: 18px;
       height: 18px;
     }
+
+    /* ===== Всплывающие уведомления в стиле Telegram ===== */
+    .tg-toast-stack {
+      position: fixed;
+      left: 50%;
+      bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 100000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      width: max-content;
+      max-width: calc(100vw - 32px);
+    }
+
+    .tg-toast {
+      background: rgba(28, 28, 30, .92);
+      color: #fff;
+      font-size: 14px;
+      line-height: 1.35;
+      font-weight: 500;
+      padding: 10px 18px;
+      border-radius: 12px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, .28);
+      max-width: min(440px, calc(100vw - 32px));
+      text-align: center;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+      pointer-events: auto;
+      opacity: 0;
+      transform: translateY(10px) scale(.96);
+      transition: opacity .2s ease, transform .2s ease;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      user-select: none;
+    }
+
+    .tg-toast.show {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .tg-toast.hide {
+      opacity: 0;
+      transform: translateY(8px) scale(.97);
+    }
+
+    body.mobile-chat-open .tg-toast-stack {
+      bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .signin-btn:disabled,
+    .gh-btn:disabled,
+    .gg-btn:disabled {
+      opacity: .65;
+      cursor: default;
+      pointer-events: none;
+    }

@@ -49,11 +49,47 @@
       if (dot) {dot.classList.add('pop'); setTimeout(() => dot.classList.remove('pop'), 500);}
     }
 
-    function selectLoginStatus(status, el) {
-      selectedLoginStatus = status;
-      document.querySelectorAll('.status-option').forEach(o => o.classList.remove('active'));
-      el.classList.add('active');
-      playClick();
+    // В меню входа выбор статуса убран: при входе сохраняется статус профиля,
+    // а новый аккаунт создаётся со статусом «В сети».
+    function selectLoginStatus(status) {
+      selectedLoginStatus = 'online';
+    }
+
+    // Приводит российские номера к единому виду +7XXXXXXXXXX, чтобы один и тот же
+    // номер можно было вводить в любом формате при регистрации и входе.
+    function normalizePhone(raw) {
+      const trimmed = String(raw || '').trim();
+      if (!trimmed) return '';
+      if (!/^[+\d][\d\s()\-]+$/.test(trimmed)) return trimmed;
+      const digits = trimmed.replace(/\D/g, '');
+      if (digits.length === 11 && (digits[0] === '7' || digits[0] === '8')) return '+7' + digits.slice(1);
+      if (digits.length === 10) return '+7' + digits;
+      if (digits.length >= 7) return '+' + digits;
+      return trimmed;
+    }
+
+    function setAuthBtnBusy(btn, busy, busyText) {
+      if (!btn) return;
+      if (busy) {
+        if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = busyText;
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.label) btn.textContent = btn.dataset.label;
+      }
+    }
+
+    // Защита от «зависшего» запроса к Supabase: по таймауту показываем ошибку,
+    // а не оставляем кнопку в бесконечном состоянии загрузки.
+    function withTimeout(promise, ms, message) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(message || 'Сервер не отвечает. Проверьте интернет и попробуйте ещё раз.')), ms);
+        Promise.resolve(promise).then(
+          value => { clearTimeout(timer); resolve(value); },
+          err => { clearTimeout(timer); reject(err); }
+        );
+      });
     }
 
     function showRegisterView() {
@@ -105,6 +141,7 @@
       const usernameInput = document.getElementById('login-username');
       const passwordInput = document.getElementById('login-password');
       const errEl = document.getElementById('login-error');
+      const btn = document.querySelector('#login-view .signin-btn');
 
       const username = usernameInput.value.trim();
       const password = passwordInput.value;
@@ -122,88 +159,94 @@
         errEl.classList.add('show'); return;
       }
 
-      // --- Supabase Auth ---
-      if (liveBackend.isConfigured()) {
-        let remoteError = '';
-        try {
-          const result = await liveBackend.signIn(username, password);
-          if (result.ok) {
-            liveBackend.applyProfile(result.profile);
-            myProfile.status = selectedLoginStatus;
-            saveRememberedLogin(username);
-            ensureBotExists();
-            await liveBackend.afterLogin();
-            showAuthedUI();
-            liveBackend.updateProfile({status: selectedLoginStatus}).then(res => {
-              if (res && res.ok && res.profile) {
-                liveBackend.applyProfile(res.profile);
-                if (typeof updateProfileDisplay === 'function') updateProfileDisplay();
-                if (typeof renderContacts === 'function') renderContacts();
-                if (typeof renderChat === 'function') renderChat();
-              }
-            }).catch(() => { });
-            playConnectSound();
+      setAuthBtnBusy(btn, true, 'Вход…');
+      try {
+        // --- Supabase Auth ---
+        if (liveBackend.isConfigured()) {
+          let remoteError = '';
+          try {
+            const result = await withTimeout(liveBackend.signIn(username, password), 25000);
+            if (result.ok) {
+              liveBackend.applyProfile(result.profile);
+              saveRememberedLogin(username);
+              ensureBotExists();
+              try { await withTimeout(liveBackend.afterLogin(), 20000); } catch (e) { console.warn('afterLogin', e); }
+              showAuthedUI();
+              playConnectSound();
+              if (typeof showToast === 'function') showToast('Вы вошли как ' + myProfile.name);
+              return;
+            }
+            remoteError = result.error;
+          } catch (e) {
+            remoteError = e.message || String(e);
+          }
+
+          // Если аккаунт был создан в локальном режиме (демо или до подключения
+          // Supabase), разрешаем войти по локальной базе.
+          const localDb = getUserDatabase();
+          const normKey = normalizePhone(username);
+          const localKey = localDb[username] ? username : (localDb[normKey] ? normKey : null);
+          const localAccount = localKey ? localDb[localKey] : null;
+          if (!(localAccount && localAccount.password === password)) {
+            usernameInput.classList.add('input-error');
+            errEl.textContent = (remoteError || 'Неверный логин или пароль');
+            errEl.classList.add('show');
             return;
           }
-          remoteError = result.error;
-        } catch (e) {
-          remoteError = e.message || String(e);
         }
 
-        // Если аккаунт был создан в локальном режиме (демо или до подключения
-        // Supabase), разрешаем войти по локальной базе.
-        const localAccount = getUserDatabase()[username];
-        if (!(localAccount && localAccount.password === password)) {
+        // --- Локальный режим (localStorage) ---
+        const db = getUserDatabase();
+        const normKey = normalizePhone(username);
+        const loginKey = db[username] ? username : (db[normKey] ? normKey : username);
+        const account = db[loginKey];
+
+        if (!account) {
           usernameInput.classList.add('input-error');
-          errEl.textContent = (remoteError || 'Неверный логин или пароль');
-          errEl.classList.add('show');
-          return;
+          errEl.textContent = 'Аккаунт «' + username + '» не найден. Зарегистрируйтесь.';
+          errEl.classList.add('show'); return;
         }
+
+        if (account.password !== password) {
+          passwordInput.classList.add('input-error');
+          errEl.textContent = 'Неверный пароль';
+          errEl.classList.add('show'); return;
+        }
+
+        errEl.classList.remove('show');
+        playClick();
+
+        myProfile.id = undefined;
+        myProfile.name = account.displayName || loginKey;
+        myProfile.status = 'online';
+        myProfile.loginKey = loginKey;
+        myProfile.username = account.username || loginKey.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'user';
+        myProfile.lastUsernameChange = account.lastUsernameChange || 0;
+
+        if (account.type === 'phone') {
+          myProfile.phone = loginKey;
+        }
+
+        saveRememberedLogin(loginKey);
+        showAuthedUI();
+        if (typeof showToast === 'function') showToast('Вы вошли как ' + myProfile.name);
+      } finally {
+        setAuthBtnBusy(btn, false);
       }
-
-      // --- Локальный режим (localStorage) ---
-      const db = getUserDatabase();
-      const account = db[username];
-
-      if (!account) {
-        usernameInput.classList.add('input-error');
-        errEl.textContent = 'Аккаунт «' + username + '» не найден. Зарегистрируйтесь.';
-        errEl.classList.add('show'); return;
-      }
-
-      if (account.password !== password) {
-        passwordInput.classList.add('input-error');
-        errEl.textContent = 'Неверный пароль';
-        errEl.classList.add('show'); return;
-      }
-
-      errEl.classList.remove('show');
-      playClick();
-
-      myProfile.id = undefined;
-      myProfile.name = account.displayName || username;
-      myProfile.status = selectedLoginStatus;
-      myProfile.loginKey = username;
-      myProfile.username = account.username || username.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'user';
-      myProfile.lastUsernameChange = account.lastUsernameChange || 0;
-
-      if (db[username] && db[username].type === 'phone') {
-        myProfile.phone = username;
-      }
-
-      saveRememberedLogin(username);
-      showAuthedUI();
     }
 
     async function registerWithPhone() {
-      const phone = document.getElementById('phone-reg-number').value.trim();
+      const rawPhone = document.getElementById('phone-reg-number').value.trim();
+      const phone = normalizePhone(rawPhone);
       const name = document.getElementById('phone-reg-name').value.trim();
       const username = document.getElementById('phone-reg-username').value.trim();
       const password = document.getElementById('phone-reg-password').value;
       const errEl = document.getElementById('phone-error');
+      const btn = document.querySelector('#reg-section-phone .signin-btn');
       errEl.classList.remove('show');
 
-      if (!phone) {errEl.textContent = 'Введите номер телефона'; errEl.classList.add('show'); return;}
+      if (!rawPhone) {errEl.textContent = 'Введите номер телефона'; errEl.classList.add('show'); return;}
+      if (phone.replace(/\D/g, '').length < 10) {errEl.textContent = 'Введите корректный номер телефона'; errEl.classList.add('show'); return;}
       if (!name) {errEl.textContent = 'Введите имя'; errEl.classList.add('show'); return;}
       if (!username) {errEl.textContent = 'Введите username'; errEl.classList.add('show'); return;}
       if (!isValidUsername(username)) {errEl.textContent = 'Username: только буквы, цифры, _ и -'; errEl.classList.add('show'); return;}
@@ -214,40 +257,51 @@
       if (db[phone] && !liveBackend.isConfigured()) {errEl.textContent = 'Аккаунт с таким номером уже существует'; errEl.classList.add('show'); return;}
 
       const avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=00aff0&color=fff&size=128&bold=true`;
-      const bio = 'Привет! Я использую Live Messenger Messenger.';
+      const bio = 'Привет! Я использую Live Messenger.';
       const lastUsernameChange = Date.now();
 
-      if (liveBackend.isConfigured()) {
-        const res = await liveBackend.signUp({
-          loginKey: phone, password, displayName: name, username, phone,
-          avatar, role: 'User', bio, status: selectedLoginStatus, lastUsernameChange
-        });
-        if (!res.ok) {errEl.textContent = res.error; errEl.classList.add('show'); return;}
-        liveBackend.applyProfile(res.profile);
-        myProfile.status = selectedLoginStatus;
+      setAuthBtnBusy(btn, true, 'Регистрация…');
+      try {
+        if (liveBackend.isConfigured()) {
+          const res = await withTimeout(liveBackend.signUp({
+            loginKey: phone, password, displayName: name, username, phone,
+            avatar, role: 'User', bio, status: 'online', lastUsernameChange
+          }), 30000);
+          if (!res.ok) {errEl.textContent = res.error; errEl.classList.add('show'); return;}
+          liveBackend.applyProfile(res.profile);
+          ensureBotExists();
+          try { await withTimeout(liveBackend.afterLogin(), 20000); } catch (e) { console.warn('afterLogin', e); }
+          showAuthedUI();
+          playConnectSound(); playClick();
+          if (typeof showToast === 'function') showToast('Аккаунт создан. Добро пожаловать, ' + myProfile.name + '!');
+          return;
+        }
+
+        myProfile.lastUsernameChange = lastUsernameChange;
+        saveUserToDatabase(phone, password, name, 'phone', username, myProfile.lastUsernameChange);
+        saveMessengerContact(phone, name, avatar, username);
+
+        myProfile.id = undefined;
+        myProfile.name = name;
+        myProfile.phone = phone;
+        myProfile.username = username;
+        myProfile.loginKey = phone;
+        myProfile.avatar = avatar;
+        myProfile.role = 'User';
+        myProfile.bio = bio;
+        myProfile.status = 'online';
+
         ensureBotExists();
-        await liveBackend.afterLogin();
         showAuthedUI();
-        playConnectSound(); playClick();
-        return;
+        playConnectSound();
+        playClick();
+        if (typeof showToast === 'function') showToast('Аккаунт создан. Добро пожаловать, ' + myProfile.name + '!');
+      } catch (e) {
+        errEl.textContent = liveBackend.isConfigured() ? liveBackend.translateError(e && e.message ? e.message : String(e)) : (e && e.message ? e.message : String(e));
+        errEl.classList.add('show');
+      } finally {
+        setAuthBtnBusy(btn, false);
       }
-
-      myProfile.lastUsernameChange = lastUsernameChange;
-      saveUserToDatabase(phone, password, name, 'phone', username, myProfile.lastUsernameChange);
-      saveMessengerContact(phone, name, avatar, username);
-
-      myProfile.name = name;
-      myProfile.phone = phone;
-      myProfile.username = username;
-      myProfile.loginKey = phone;
-      myProfile.avatar = avatar;
-      myProfile.role = 'User';
-      myProfile.bio = bio;
-      myProfile.status = selectedLoginStatus;
-
-      showAuthedUI();
-      playConnectSound();
-      playClick();
     }
 
     async function registerWithGitHub() {
@@ -255,6 +309,7 @@
       const dispUsername = document.getElementById('gh-display-username').value.trim();
       const password = document.getElementById('gh-password').value;
       const errEl = document.getElementById('gh-error');
+      const btn = document.querySelector('#reg-section-gh .gh-btn');
       errEl.classList.remove('show');
 
       if (!ghLogin) {errEl.textContent = 'Введите GitHub username'; errEl.classList.add('show'); return;}
@@ -267,44 +322,71 @@
       if (db[ghLogin] && !liveBackend.isConfigured()) {errEl.textContent = 'Аккаунт уже существует. Войдите.'; errEl.classList.add('show'); return;}
 
       playClick();
+      setAuthBtnBusy(btn, true, 'Регистрация…');
       try {
-        const res = await fetch(`https://api.github.com/users/${encodeURIComponent(ghLogin)}`);
-        if (!res.ok) {if (res.status === 404) throw new Error('Пользователь GitHub не найден'); throw new Error('Ошибка запроса к GitHub');}
-        const data = await res.json();
+        // Пытаемся получить имя и аватар через GitHub API, но если API недоступен
+        // или превышен лимит запросов — регистрация всё равно продолжится.
+        let ghName = ghLogin;
+        let ghAvatar = `https://github.com/${encodeURIComponent(ghLogin)}.png?size=128`;
+        let ghBio = '';
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 5000);
+          const res = await fetch(`https://api.github.com/users/${encodeURIComponent(ghLogin)}`, {signal: ctrl.signal});
+          clearTimeout(timer);
+          if (res.ok) {
+            const data = await res.json();
+            ghName = data.name || data.login || ghLogin;
+            ghAvatar = data.avatar_url || ghAvatar;
+            ghBio = data.bio || '';
+          } else if (res.status === 404) {
+            throw new Error('Пользователь GitHub не найден');
+          }
+        } catch (ghErr) {
+          if (ghErr && ghErr.message === 'Пользователь GitHub не найден') throw ghErr;
+          // Сеть/лимит GitHub API — используем данные, введённые пользователем.
+        }
 
         const profile = {
-          name: data.name || data.login,
+          name: ghName,
           username: dispUsername,
           loginKey: ghLogin,
-          avatar: data.avatar_url,
+          avatar: ghAvatar,
           phone: '+7 (000) 000-00-00',
           role: 'GitHub User',
-          bio: data.bio || 'Привет! Я использую Live Messenger Messenger.',
-          status: selectedLoginStatus,
+          bio: ghBio || 'Привет! Я использую Live Messenger.',
+          status: 'online',
           lastUsernameChange: Date.now()
         };
 
         if (liveBackend.isConfigured()) {
-          const reg = await liveBackend.signUp({
+          const reg = await withTimeout(liveBackend.signUp({
             loginKey: ghLogin, password, displayName: profile.name, username: dispUsername,
             phone: profile.phone, avatar: profile.avatar, role: profile.role, bio: profile.bio,
-            status: selectedLoginStatus, lastUsernameChange: profile.lastUsernameChange
-          });
+            status: 'online', lastUsernameChange: profile.lastUsernameChange
+          }), 30000);
           if (!reg.ok) {errEl.textContent = reg.error; errEl.classList.add('show'); return;}
           liveBackend.applyProfile(reg.profile);
-          myProfile.status = selectedLoginStatus;
           ensureBotExists();
-          await liveBackend.afterLogin();
+          try { await withTimeout(liveBackend.afterLogin(), 20000); } catch (e) { console.warn('afterLogin', e); }
           showAuthedUI();
           playConnectSound();
+          if (typeof showToast === 'function') showToast('Аккаунт создан. Добро пожаловать, ' + myProfile.name + '!');
           return;
         }
 
         Object.assign(myProfile, profile);
         saveUserToDatabase(ghLogin, password, myProfile.name, 'oauth', dispUsername, myProfile.lastUsernameChange);
+        ensureBotExists();
         showAuthedUI();
         playConnectSound();
-      } catch (err) {errEl.textContent = err.message; errEl.classList.add('show');}
+        if (typeof showToast === 'function') showToast('Аккаунт создан. Добро пожаловать, ' + myProfile.name + '!');
+      } catch (err) {
+        errEl.textContent = (err && err.message) ? err.message : String(err);
+        errEl.classList.add('show');
+      } finally {
+        setAuthBtnBusy(btn, false);
+      }
     }
 
     async function registerWithGoogle() {
@@ -312,6 +394,7 @@
       const username = document.getElementById('gg-username').value.trim();
       const password = document.getElementById('gg-password').value;
       const errEl = document.getElementById('gg-error');
+      const btn = document.querySelector('#reg-section-gg .gg-btn');
       errEl.classList.remove('show');
 
       if (!email || !email.includes('@')) {errEl.textContent = 'Введите корректный Google Email'; errEl.classList.add('show'); return;}
@@ -327,37 +410,48 @@
       const name = email.split('@')[0];
       const capitalizedName = name.charAt(0).toUpperCase() + name.slice(1);
       const avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(capitalizedName)}&background=4285F4&color=fff&size=128&bold=true`;
-      const bio = 'Привет! Я использую Live Messenger Messenger.';
+      const bio = 'Привет! Я использую Live Messenger.';
       const lastUsernameChange = Date.now();
 
-      if (liveBackend.isConfigured()) {
-        const res = await liveBackend.signUp({
-          loginKey: email, password, displayName: capitalizedName, username,
-          phone: '+7 (000) 000-00-00', avatar, role: 'Google User', bio,
-          status: selectedLoginStatus, lastUsernameChange
-        });
-        if (!res.ok) {errEl.textContent = res.error; errEl.classList.add('show'); return;}
-        liveBackend.applyProfile(res.profile);
-        myProfile.status = selectedLoginStatus;
+      setAuthBtnBusy(btn, true, 'Регистрация…');
+      try {
+        if (liveBackend.isConfigured()) {
+          const res = await withTimeout(liveBackend.signUp({
+            loginKey: email, password, displayName: capitalizedName, username,
+            phone: '+7 (000) 000-00-00', avatar, role: 'Google User', bio,
+            status: 'online', lastUsernameChange
+          }), 30000);
+          if (!res.ok) {errEl.textContent = res.error; errEl.classList.add('show'); return;}
+          liveBackend.applyProfile(res.profile);
+          ensureBotExists();
+          try { await withTimeout(liveBackend.afterLogin(), 20000); } catch (e) { console.warn('afterLogin', e); }
+          showAuthedUI();
+          playConnectSound();
+          if (typeof showToast === 'function') showToast('Аккаунт создан. Добро пожаловать, ' + myProfile.name + '!');
+          return;
+        }
+
+        myProfile.id = undefined;
+        myProfile.name = capitalizedName;
+        myProfile.username = username;
+        myProfile.loginKey = email;
+        myProfile.avatar = avatar;
+        myProfile.phone = '+7 (000) 000-00-00';
+        myProfile.role = 'Google User';
+        myProfile.bio = bio;
+        myProfile.status = 'online';
+        myProfile.lastUsernameChange = lastUsernameChange;
+        saveUserToDatabase(email, password, myProfile.name, 'oauth', username, myProfile.lastUsernameChange);
         ensureBotExists();
-        await liveBackend.afterLogin();
         showAuthedUI();
         playConnectSound();
-        return;
+        if (typeof showToast === 'function') showToast('Аккаунт создан. Добро пожаловать, ' + myProfile.name + '!');
+      } catch (e) {
+        errEl.textContent = liveBackend.isConfigured() ? liveBackend.translateError(e && e.message ? e.message : String(e)) : (e && e.message ? e.message : String(e));
+        errEl.classList.add('show');
+      } finally {
+        setAuthBtnBusy(btn, false);
       }
-
-      myProfile.name = capitalizedName;
-      myProfile.username = username;
-      myProfile.loginKey = email;
-      myProfile.avatar = avatar;
-      myProfile.phone = '+7 (000) 000-00-00';
-      myProfile.role = 'Google User';
-      myProfile.bio = bio;
-      myProfile.status = selectedLoginStatus;
-      myProfile.lastUsernameChange = lastUsernameChange;
-      saveUserToDatabase(email, password, myProfile.name, 'oauth', username, myProfile.lastUsernameChange);
-      showAuthedUI();
-      playConnectSound();
     }
 
     async function logout() {
@@ -396,6 +490,7 @@
       if (typeof updateChatActionButton === 'function') updateChatActionButton();
       try { localStorage.removeItem('Live_drafts'); } catch (e) { }
       if (typeof hideTypingIndicator === 'function') hideTypingIndicator();
+      if (typeof showToast === 'function') showToast('Вы вышли из аккаунта');
     }
 
     // Восстановление сессии Supabase при открытии страницы.

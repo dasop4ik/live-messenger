@@ -18,6 +18,7 @@
         if (!threads[c.id]) threads[c.id] = [];
         renderContacts(); renderChat();
         document.getElementById('new-contact-phone').value = '';
+        if (typeof showToast === 'function') showToast('Контакт добавлен');
         return;
       }
 
@@ -28,6 +29,7 @@
       contacts.push({id: nid, name: userData.name, phone: phone, status: 'online', mood: 'User', avatar: userData.avatar, username: userData.username || '', role: 'User', bio: 'Привет!'});
       playClick(); closeModal('modal-add-contact'); activeId = nid; renderContacts(); renderChat();
       document.getElementById('new-contact-phone').value = '';
+      if (typeof showToast === 'function') showToast('Контакт добавлен');
     }
 
     function renderGroupCheckboxes() {
@@ -44,20 +46,21 @@
       });
     }
     async function createGroup() {
-      const name = document.getElementById('new-group-name').value.trim(); if (!name) {alert('Enter group name!'); return;}
+      const name = document.getElementById('new-group-name').value.trim(); if (!name) {showToast('Enter group name!'); return;}
       const cbs = document.querySelectorAll('#group-members-list input[type="checkbox"]:checked');
       const values = Array.from(cbs).map(cb => cb.value);
       const names = Array.from(cbs).map(cb => cb.dataset.name || cb.value);
-      if (values.length === 0) {alert('Select at least one member!'); return;}
+      if (values.length === 0) {showToast('Select at least one member!'); return;}
 
       if (liveBackend.isConfigured()) {
         const res = await liveBackend.createGroup(name, values, names);
-        if (!res.ok) {alert(res.error); return;}
+        if (!res.ok) {showToast(res.error); return;}
         const c = res.contact;
         contacts.push(c);
         threads[c.id] = [];
         playClick(); closeModal('modal-add-group'); activeId = c.id; renderContacts(); renderChat();
         document.getElementById('new-group-name').value = '';
+        if (typeof showToast === 'function') showToast('Группа создана');
         return;
       }
 
@@ -66,4 +69,5 @@
       threads[nid] = [{who: 'them', text: `Группа "${name}" создана.`, time: getNowTime(), author: 'System'}];
       playClick(); closeModal('modal-add-group'); activeId = nid; renderContacts(); renderChat();
       document.getElementById('new-group-name').value = '';
+      if (typeof showToast === 'function') showToast('Группа создана');
     }

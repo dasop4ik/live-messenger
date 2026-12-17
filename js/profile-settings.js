@@ -36,14 +36,14 @@
         const newUsername = _euEl ? _euEl.value.trim() : myProfile.username;
 
         if (newUsername !== myProfile.username) {
-          if (!isValidUsername(newUsername)) {alert('Username: только буквы, цифры, _ и -'); return;}
-          if (isUsernameTaken(newUsername, myProfile.loginKey, myProfile.phone)) {alert('Этот username уже занят'); return;}
+          if (!isValidUsername(newUsername)) {showToast('Username: только буквы, цифры, _ и -'); return;}
+          if (isUsernameTaken(newUsername, myProfile.loginKey, myProfile.phone)) {showToast('Этот username уже занят'); return;}
 
           const lastChange = myProfile.lastUsernameChange || 0;
           const weekMs = 7 * 24 * 60 * 60 * 1000;
           if (Date.now() - lastChange < weekMs) {
             const daysLeft = Math.ceil((weekMs - (Date.now() - lastChange)) / (24 * 60 * 60 * 1000));
-            alert(`Вы можете менять username только раз в неделю.\nСледующая попытка через ${daysLeft} дн.`);
+            showToast(`Вы можете менять username только раз в неделю.\nСледующая попытка через ${daysLeft} дн.`);
             return;
           }
 
@@ -78,7 +78,7 @@
             status: myProfile.status,
             lastUsernameChange: myProfile.lastUsernameChange
           });
-          if (!res.ok) { alert('' + res.error); return; }
+          if (!res.ok) { showToast('' + res.error); return; }
           liveBackend.applyProfile(res.profile);
         }
 
@@ -99,6 +99,7 @@
         document.getElementById('view-bio').textContent = myProfile.bio;
         document.getElementById('profile-view-mode').style.display = 'block';
         document.getElementById('profile-edit-mode').style.display = 'none';
+        if (typeof showToast === 'function') showToast('Профиль сохранён');
 
       } else {
         const c = contacts.find(x => x.id === activeId); if (!c) return;
@@ -107,6 +108,7 @@
         document.getElementById('contact-view-mode').style.display = 'block';
         document.getElementById('contact-edit-mode').style.display = 'none';
         renderContacts(); renderChat();
+        if (typeof showToast === 'function') showToast('Контакт сохранён');
         setTimeout(() => {if (!contactProfilePopup.classList.contains('active')) toggleContactProfile(event);}, 50);
       }
     }

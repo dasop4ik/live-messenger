@@ -48,14 +48,14 @@
     function triggerDocUpload() {closeAttachmentMenu(); playClick(); docInput.click();}
   mediaInput.addEventListener('change', function(e) {
     const file = e.target.files[0]; if (!file) return;
-    if (file.size > 100 * 1024 * 1024) { alert('Файл слишком большой. Максимум 100 МБ.'); this.value = ''; return; }
+    if (file.size > 100 * 1024 * 1024) { showToast('Файл слишком большой. Максимум 100 МБ.'); this.value = ''; return; }
     const type = file.type.startsWith('image') ? 'image' : 'video';
     sendMedia(type, file, file.name);
     this.value = '';
   });
   docInput.addEventListener('change', function(e) {
     const file = e.target.files[0]; if (!file) return;
-    if (file.size > 100 * 1024 * 1024) { alert('Файл слишком большой. Максимум 100 МБ.'); this.value = ''; return; }
+    if (file.size > 100 * 1024 * 1024) { showToast('Файл слишком большой. Максимум 100 МБ.'); this.value = ''; return; }
     sendMedia('file', file, file.name);
     this.value = '';
   });
@@ -77,8 +77,8 @@
 
     async function sendMedia(type, source, filename, contactId, duration) {
       const targetId = contactId || activeId;
-      if (!targetId) {alert('Выберите контакт!'); return;}
-      if (blockedContacts.has(targetId)) {alert('Вы заблокировали пользователя!'); return;}
+      if (!targetId) {showToast('Выберите контакт!'); return;}
+      if (blockedContacts.has(targetId)) {showToast('Вы заблокировали пользователя!'); return;}
       playClick(); if (!threads[targetId]) threads[targetId] = [];
       let media = source;
       if (source instanceof File || source instanceof Blob) {
@@ -186,7 +186,7 @@
       playClick();
       if (audio.paused) {
         const p = audio.play();
-        if (p && p.catch) p.catch(() => alert('Не удалось воспроизвести аудио.'));
+        if (p && p.catch) p.catch(() => showToast('Не удалось воспроизвести аудио.'));
       } else {
         audio.pause();
       }
@@ -211,16 +211,16 @@
 
     async function startVoiceRecording() {
       if (voiceRecorder) { stopAndSendVoice(); return; }
-      if (!activeId) { alert('Выберите контакт!'); return; }
-      if (blockedContacts.has(activeId)) { alert('Вы заблокировали пользователя!'); return; }
+      if (!activeId) { showToast('Выберите контакт!'); return; }
+      if (blockedContacts.has(activeId)) { showToast('Вы заблокировали пользователя!'); return; }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-        alert('Запись голоса не поддерживается этим браузером. Откройте сайт по HTTPS (например, GitHub Pages) или в Chrome/Edge.');
+        showToast('Запись голоса не поддерживается этим браузером. Откройте сайт по HTTPS (например, GitHub Pages) или в Chrome/Edge.');
         return;
       }
       try {
         voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch (e) {
-        alert('Не удалось получить доступ к микрофону. Разрешите доступ в настройках браузера.');
+        showToast('Не удалось получить доступ к микрофону. Разрешите доступ в настройках браузера.');
         return;
       }
       const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
@@ -234,7 +234,7 @@
           : new MediaRecorder(voiceStream);
       } catch (e) {
         cleanupVoiceUI();
-        alert('Не удалось начать запись: ' + (e.message || e));
+        showToast('Не удалось начать запись: ' + (e.message || e));
         return;
       }
       voiceChunks = [];
@@ -294,7 +294,7 @@
 
       if (cancelled || !chunks.length) return;
       if (duration < 1) {
-        alert('Запись слишком короткая — удерживайте кнопку чуть дольше.');
+        showToast('Запись слишком короткая — удерживайте кнопку чуть дольше.');
         return;
       }
       const baseMime = mime.split(';')[0] || 'audio/webm';
@@ -309,8 +309,8 @@
     function shareLocation() {
       closeAttachmentMenu();
       playClick();
-      if (!activeId) {alert('Выберите контакт!'); return;}
-      if (blockedContacts.has(activeId)) {alert('Вы заблокировали пользователя!'); return;}
+      if (!activeId) {showToast('Выберите контакт!'); return;}
+      if (blockedContacts.has(activeId)) {showToast('Вы заблокировали пользователя!'); return;}
 
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
@@ -324,7 +324,7 @@
             liveBackend.enqueueMessage(activeId, msgObj);
           },
           (error) => {
-            alert('Не удалось получить геолокацию. Возможно, доступ запрещен. Отправляем тестовую локацию (Москва).');
+            showToast('Не удалось получить геолокацию. Возможно, доступ запрещен. Отправляем тестовую локацию (Москва).');
             const lat = 55.7558, lon = 37.6173;
             const locationText = `Координаты: ${lat.toFixed(4)}, ${lon.toFixed(4)} (Тест)`;
             const mapLink = `https://www.google.com/maps?q=${lat},${lon}`;
@@ -334,7 +334,7 @@
           }
         );
       } else {
-        alert('Геолокация не поддерживается вашим браузером.');
+        showToast('Геолокация не поддерживается вашим браузером.');
       }
     }
 
@@ -352,7 +352,7 @@
       container.appendChild(row); row.querySelector('input').focus();
     }
     function createPoll() {
-      const question = document.getElementById('poll-question').value.trim(); if (!question) {alert('Введите вопрос!'); return;}
+      const question = document.getElementById('poll-question').value.trim(); if (!question) {showToast('Введите вопрос!'); return;}
       const isAnon = document.getElementById('poll-anonymous').checked;
       const inputs = document.querySelectorAll('.poll-option-input'); const options = [];
       
@@ -361,9 +361,9 @@
         if (val) options.push({text: val, votes: 0, voters: []});
       });
       
-      if (options.length < 2) {alert('Нужно минимум 2 варианта ответа!'); return;}
-      if (!activeId) {alert('Выберите контакт!'); return;}
-      if (blockedContacts.has(activeId)) {alert('Вы заблокировали пользователя!'); return;}
+      if (options.length < 2) {showToast('Нужно минимум 2 варианта ответа!'); return;}
+      if (!activeId) {showToast('Выберите контакт!'); return;}
+      if (blockedContacts.has(activeId)) {showToast('Вы заблокировали пользователя!'); return;}
       
       playClick(); if (!threads[activeId]) threads[activeId] = [];
       const msgObj = {who: 'me', text: '', time: getNowTime(), id: liveBackend.newId(), type: 'poll', question: question, options: options, voted: false, myVote: null, read: false, isAnonymous: isAnon};
@@ -464,7 +464,8 @@
     function actionPin() {
       if (!contextTargetMsg) return;
       playClick();
-      if (pinnedMessages[activeId] === contextTargetMsg.id) {
+      const wasPinned = pinnedMessages[activeId] === contextTargetMsg.id;
+      if (wasPinned) {
         delete pinnedMessages[activeId];
       } else {
         pinnedMessages[activeId] = contextTargetMsg.id;
@@ -476,6 +477,7 @@
       }
       contextMenu.classList.remove('active');
       renderChat();
+      if (typeof showToast === 'function') showToast(wasPinned ? 'Сообщение откреплено' : 'Сообщение закреплено');
     }
 
     function unpinMessage() {
@@ -487,6 +489,7 @@
         liveBackend.updateContact(pinnedContact);
       }
       renderChat();
+      if (typeof showToast === 'function') showToast('Сообщение откреплено');
     }
     function scrollToMessage(msgId) {
       playClick();
@@ -528,13 +531,14 @@
         document.getElementById('mute-btn').innerHTML = `${ic('volumeOn')} Включить звук`;
       }
       if (c) {c.muted = mutedContacts.has(activeId); liveBackend.updateContact(c);}
+      if (typeof showToast === 'function') showToast(mutedContacts.has(activeId) ? 'Уведомления чата отключены' : 'Уведомления чата включены');
     }
 
     async function toggleBlock() {
       if (!activeId) return;
       const c = contacts.find(x => x.id === activeId);
       if (!c) return;
-      if (c.isGroup) { alert('Блокировка доступна только для личных диалогов.'); return; }
+      if (c.isGroup) { showToast('Блокировка доступна только для личных диалогов.'); return; }
       playClick();
       const wasBlocked = blockedContacts.has(activeId);
       if (wasBlocked) blockedContacts.delete(activeId);
@@ -551,7 +555,7 @@
           else blockedContacts.delete(activeId);
           c.blocked = wasBlocked;
           renderChat();
-          alert('Не удалось сохранить блокировку: ' + (res.error || 'ошибка сети'));
+          showToast('Не удалось сохранить блокировку: ' + (res.error || 'ошибка сети'));
           return;
         }
       }
@@ -559,6 +563,7 @@
         unreadCounts[activeId] = 0;
         renderContacts();
       }
+      if (typeof showToast === 'function') showToast(nextBlocked ? 'Пользователь заблокирован' : 'Пользователь разблокирован');
     }
 
     function actionReply() {
@@ -683,6 +688,7 @@
       forwardedMsg.forwardedFrom = contextTargetMsg.author || contacts.find(x => x.id === activeId).name;
       closeModal('modal-forward');
       liveBackend.enqueueMessage(contactId, forwardedMsg);
+      if (typeof showToast === 'function') showToast('Сообщение переслано');
     }
 
     async function actionCopy() {
@@ -708,17 +714,18 @@
         try { document.execCommand('copy'); } catch (err) { }
         document.body.removeChild(ta);
       }
+      if (typeof showToast === 'function') showToast('Сообщение скопировано');
     }
 
     function actionEdit() {
       if (!contextTargetMsg) return;
       if (contextTargetMsg.who !== 'me') {
-        alert('Можно редактировать только свои сообщения.');
+        showToast('Можно редактировать только свои сообщения.');
         contextMenu.classList.remove('active');
         return;
       }
       if (contextTargetMsg.type && contextTargetMsg.type !== 'text') {
-        alert('Можно редактировать только текстовые сообщения.');
+        showToast('Можно редактировать только текстовые сообщения.');
         contextMenu.classList.remove('active');
         return;
       }
@@ -749,6 +756,7 @@
           target.editedAt = res.message.editedAt || target.editedAt;
         }
       }
+      if (typeof showToast === 'function') showToast('Сообщение изменено');
     }
 
     function actionSelect() {
@@ -767,6 +775,7 @@
       playTrashSound();
       selectedMsgs.forEach(id => liveBackend.deleteMessage(id));
       threads[activeId] = threads[activeId].filter(m => !selectedMsgs.has(m.id)); closeSelectMode();
+      if (typeof showToast === 'function') showToast('Сообщения удалены');
     }
     function forwardSelected() {
       if (selectedMsgs.size === 0) return; playClick();
@@ -793,23 +802,25 @@
     function actionDelete() {
       if (!contextTargetMsg) return; playClick();
       const c = contacts.find(x => x.id === activeId); const isAdmin = c.isGroup && c.admin === myProfile.name;
-      if (contextTargetMsg.who !== 'me' && !isAdmin) {alert('Вы можете удалять только свои сообщения!'); contextMenu.classList.remove('active'); return;}
+      if (contextTargetMsg.who !== 'me' && !isAdmin) {showToast('Вы можете удалять только свои сообщения!'); contextMenu.classList.remove('active'); return;}
       if (!confirm('Удалить это сообщение?')) return; playTrashSound();
       liveBackend.deleteMessage(contextTargetMsg.id);
       threads[activeId] = threads[activeId].filter(m => m.id !== contextTargetMsg.id); renderChat(); contextMenu.classList.remove('active');
       if (activeId === 'saved_messages' && typeof persistSavedMessages === 'function') persistSavedMessages();
+      if (typeof showToast === 'function') showToast('Сообщение удалено');
     }
 
     function promoteMember(groupId, memberName) {
       playClick(); const g = contacts.find(x => x.id === groupId); if (!g) return;
       g.admin = memberName; liveBackend.updateContact(g);
-      alert(`${memberName} теперь администратор группы.`); toggleContactProfile({stopPropagation: () => { }});
+      showToast(`${memberName} теперь администратор группы.`); toggleContactProfile({stopPropagation: () => { }});
     }
     function kickMember(groupId, memberName) {
       if (!confirm(`Исключить ${memberName} из группы?`)) return; playTrashSound();
       const g = contacts.find(x => x.id === groupId); if (!g) return;
       g.members = g.members.filter(name => name !== memberName); liveBackend.updateContact(g);
       renderChat(); toggleContactProfile({stopPropagation: () => { }});
+      if (typeof showToast === 'function') showToast('Участник исключён из группы');
     }
 
     inputEl.addEventListener('keydown', e => {if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) playTypeSound();});

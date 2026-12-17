@@ -48,11 +48,13 @@
     revealActiveFolder();
   }
 
-  // ---------- Закреплённые чаты ----------
+  // ---------- Закреплённые чаты (максимум 3, как в Telegram) ----------
+  const MAX_PINNED_CHATS = 3;
+  window.MAX_PINNED_CHATS = MAX_PINNED_CHATS;
   window.pinnedChats = new Set();
   try {
     const arr = JSON.parse(localStorage.getItem('Live_pinned_chats') || '[]');
-    if (Array.isArray(arr)) arr.forEach(id => window.pinnedChats.add(id));
+    if (Array.isArray(arr)) arr.slice(0, MAX_PINNED_CHATS).forEach(id => window.pinnedChats.add(id));
   } catch (e) { }
 
   function persistPinnedChats() {
@@ -62,10 +64,21 @@
   function togglePinChat(contactId) {
     if (!contactId) return;
     if (typeof playClick === 'function') playClick();
-    if (window.pinnedChats.has(contactId)) window.pinnedChats.delete(contactId);
-    else window.pinnedChats.add(contactId);
+    if (window.pinnedChats.has(contactId)) {
+      window.pinnedChats.delete(contactId);
+      persistPinnedChats();
+      if (typeof renderContacts === 'function') renderContacts();
+      if (typeof showToast === 'function') showToast('Чат откреплён');
+      return;
+    }
+    if (window.pinnedChats.size >= MAX_PINNED_CHATS) {
+      if (typeof showToast === 'function') showToast('Можно закрепить не более ' + MAX_PINNED_CHATS + ' чатов');
+      return;
+    }
+    window.pinnedChats.add(contactId);
     persistPinnedChats();
     if (typeof renderContacts === 'function') renderContacts();
+    if (typeof showToast === 'function') showToast('Чат закреплён');
   }
 
   // ---------- Избранное (заметки и сохранённые сообщения) ----------

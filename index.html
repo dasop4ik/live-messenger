@@ -6,13 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Live Messenger</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='bubble-grad' x1='0%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2366ccff'/%3E%3Cstop offset='100%25' stop-color='%230066ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M 50 15 C 20 15 10 35 10 50 C 10 65 20 75 30 75 L 25 90 L 45 75 C 50 76 80 75 90 50 C 95 35 80 15 50 15 Z' fill='url(%23bubble-grad)' stroke='%230044cc' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M 20 50 L 35 50 L 45 30 L 55 70 L 65 45 L 80 45' fill='none' stroke='%23fff' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/base.css?v=20261216-3">
-  <link rel="stylesheet" href="css/animations.css?v=20261216-3">
-  <link rel="stylesheet" href="css/layout.css?v=20261216-3">
-  <link rel="stylesheet" href="css/components.css?v=20261216-3">
-  <link rel="stylesheet" href="css/modals.css?v=20261216-3">
-  <link rel="stylesheet" href="css/viewer.css?v=20261216-3">
-  <link rel="stylesheet" href="css/responsive.css?v=20261216-3">
+  <link rel="stylesheet" href="css/base.css?v=20261217-1">
+  <link rel="stylesheet" href="css/animations.css?v=20261217-1">
+  <link rel="stylesheet" href="css/layout.css?v=20261217-1">
+  <link rel="stylesheet" href="css/components.css?v=20261217-1">
+  <link rel="stylesheet" href="css/modals.css?v=20261217-1">
+  <link rel="stylesheet" href="css/viewer.css?v=20261217-1">
+  <link rel="stylesheet" href="css/responsive.css?v=20261217-1">
 </head>
 
 <body>
@@ -54,23 +54,6 @@
           <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password"
             value="password">
         </div>
-        <div class="status-row">
-          <label>Статус:</label>
-          <div class="status-options">
-            <div class="status-option active" data-status="online" onclick="selectLoginStatus('online', this)">
-              <span class="status-dot online"></span>В сети
-            </div>
-            <div class="status-option" data-status="away" onclick="selectLoginStatus('away', this)">
-              <span class="status-dot away"></span>Нет на месте
-            </div>
-            <div class="status-option" data-status="busy" onclick="selectLoginStatus('busy', this)">
-              <span class="status-dot busy"></span>Занят
-            </div>
-            <div class="status-option" data-status="invisible" onclick="selectLoginStatus('invisible', this)">
-              <span class="status-dot invisible"></span>Невидимка
-            </div>
-          </div>
-        </div>
         <label class="remember-row">
           <input type="checkbox" id="login-remember" checked>Запомнить меня
         </label>
@@ -80,7 +63,7 @@
           email/телефону/GitHub — с паролем, указанным при регистрации.
         </div>
         <div class="footer-links">
-          <a onclick="showRegisterView()">Регистрация</a> · <a onclick="alert('Сброс пароля недоступен в демо')">Забыли
+          <a onclick="showRegisterView()">Регистрация</a> · <a onclick="showToast('Сброс пароля недоступен в демо')">Забыли
             пароль?</a>
         </div>
       </div>
@@ -101,8 +84,8 @@
           <input type="text" id="phone-reg-name" placeholder="Иван Иванов">
           <label>Username (a-z, 0-9, _, -):</label>
           <input type="text" id="phone-reg-username" placeholder="ivan_ivanov">
-          <label>Пароль (мин. 4 символа):</label>
-          <input type="password" id="phone-reg-password" placeholder="••••••••">
+          <label>Пароль (мин. 6 символов):</label>
+          <input type="password" id="phone-reg-password" placeholder="••••••••" autocomplete="new-password">
           <div class="login-error" id="phone-error"></div>
           <button class="signin-btn" onclick="registerWithPhone()"><span class="inline-ico" data-icon="phone"></span> Зарегистрироваться</button>
         </div>
@@ -113,8 +96,8 @@
           <input type="text" id="gh-username" placeholder="torvalds или octocat">
           <label>Ваш Username в мессенджере (a-z, 0-9, _, -):</label>
           <input type="text" id="gh-display-username" placeholder="linus_t">
-          <label>Пароль (мин. 4 символа):</label>
-          <input type="password" id="gh-password" placeholder="••••••••">
+          <label>Пароль (мин. 6 символов):</label>
+          <input type="password" id="gh-password" placeholder="••••••••" autocomplete="new-password">
           <div class="login-error" id="gh-error"></div>
           <button class="gh-btn" onclick="registerWithGitHub()">
             <span class="inline-ico" data-icon="github"></span>
@@ -128,8 +111,8 @@
           <input type="email" id="gg-email" placeholder="example@gmail.com">
           <label>Username (a-z, 0-9, _, -):</label>
           <input type="text" id="gg-username" placeholder="john_doe">
-          <label>Пароль (мин. 4 символа):</label>
-          <input type="password" id="gg-password" placeholder="••••••••">
+          <label>Пароль (мин. 6 символов):</label>
+          <input type="password" id="gg-password" placeholder="••••••••" autocomplete="new-password">
           <div class="login-error" id="gg-error"></div>
           <button class="gg-btn" onclick="registerWithGoogle()">
             <span class="inline-ico" data-icon="google"></span>
@@ -1049,30 +1032,31 @@
 
 
   <!-- Supabase client (vendored) -->
-  <script src="js/vendor/supabase.js?v=20261216-3"></script>
+  <script src="js/vendor/supabase.js?v=20261217-1"></script>
 
   <!-- App configuration and data layer -->
-  <script src="js/config.js?v=20261216-3"></script>
-  <script src="js/icons.js?v=20261216-3"></script>
-  <script src="js/backend.js?v=20261216-3"></script>
+  <script src="js/config.js?v=20261217-1"></script>
+  <script src="js/icons.js?v=20261217-1"></script>
+  <script src="js/backend.js?v=20261217-1"></script>
 
   <!-- Localization and shared state -->
-  <script src="js/i18n.js?v=20261216-3"></script>
-  <script src="js/state.js?v=20261216-3"></script>
+  <script src="js/i18n.js?v=20261217-1"></script>
+  <script src="js/state.js?v=20261217-1"></script>
 
   <!-- Features -->
-  <script src="js/auth.js?v=20261216-3"></script>
-  <script src="js/profile.js?v=20261216-3"></script>
-  <script src="js/stories.js?v=20261216-3"></script>
-  <script src="js/media.js?v=20261216-3"></script>
-  <script src="js/contacts.js?v=20261216-3"></script>
-  <script src="js/chat.js?v=20261216-3"></script>
-  <script src="js/features.js?v=20261216-3"></script>
-  <script src="js/calls.js?v=20261216-3"></script>
-  <script src="js/modals.js?v=20261216-3"></script>
-  <script src="js/profile-settings.js?v=20261216-3"></script>
-  <script src="js/groups.js?v=20261216-3"></script>
-  <script src="js/app.js?v=20261216-3"></script>
+  <script src="js/auth.js?v=20261217-1"></script>
+  <script src="js/toast.js?v=20261217-1"></script>
+  <script src="js/profile.js?v=20261217-1"></script>
+  <script src="js/stories.js?v=20261217-1"></script>
+  <script src="js/media.js?v=20261217-1"></script>
+  <script src="js/contacts.js?v=20261217-1"></script>
+  <script src="js/chat.js?v=20261217-1"></script>
+  <script src="js/features.js?v=20261217-1"></script>
+  <script src="js/calls.js?v=20261217-1"></script>
+  <script src="js/modals.js?v=20261217-1"></script>
+  <script src="js/profile-settings.js?v=20261217-1"></script>
+  <script src="js/groups.js?v=20261217-1"></script>
+  <script src="js/app.js?v=20261217-1"></script>
 </body>
 
 </html>

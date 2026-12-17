@@ -60,4 +60,7 @@
       if (document.getElementById('archive-popup').classList.contains('active')) {
         renderArchive();
       }
+      if (typeof showToast === 'function') {
+        showToast(archivedContacts.has(activeId) ? 'Чат добавлен в архив' : 'Чат возвращён из архива');
+      }
     }

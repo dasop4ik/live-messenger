@@ -50,5 +50,6 @@
       const statusSelect = document.getElementById('edit-status');
       if (statusSelect) statusSelect.value = status;
       statusMenu.classList.remove('active'); if (dot) dot.classList.remove('menu-open');
+      if (typeof showToast === 'function') showToast('Статус изменён: ' + getStatusText(status));
     }
 

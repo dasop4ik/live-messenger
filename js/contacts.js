@@ -121,6 +121,7 @@
       contacts = contacts.filter(c => c.id !== id); delete threads[id];
       if (activeId === id) activeId = contacts.length > 0 ? contacts[0].id : null;
       renderContacts(); renderChat();
+      if (typeof showToast === 'function') showToast('Контакт удалён');
     }
 
     function openDetailedProfile(id) {

@@ -149,7 +149,7 @@
       if (!text && !pendingStoryImage) return;
       const dayAgo = Date.now() - 24 * 3600 * 1000;
       const myRecentStories = stories.filter(s => (s.mine || s.author === myProfile.name) && s.timestamp > dayAgo);
-      if (myRecentStories.length >= 15) { alert('Вы не можете опубликовать больше 15 историй за 24 часа!'); return; }
+      if (myRecentStories.length >= 15) { showToast('Вы не можете опубликовать больше 15 историй за 24 часа!'); return; }
       playClick();
       let image = pendingStoryImage;
       if (image && liveBackend.isReady()) {
@@ -171,6 +171,7 @@
       pendingStoryImage = null; document.getElementById('story-preview-img').src = '';
       document.getElementById('story-image-preview').style.display = 'none';
       closeModal('modal-add-story'); renderStories();
+      if (typeof showToast === 'function') showToast('История опубликована');
     }
     function openImageViewer(src) {
       playClick();
@@ -423,7 +424,7 @@
       const story = currentStoriesArray[currentStoryIndex];
       if (!story) return;
       const c = contacts.find(x => !x.isGroup && (x.name === story.author || (story.username && x.username === story.username)));
-      if (!c) { alert('Контакт для ответа не найден'); return; }
+      if (!c) { showToast('Контакт для ответа не найден'); return; }
       playClick();
       const rawPreview = story.content ? String(story.content).slice(0, 60) : 'История';
       const preview = rawPreview.replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));

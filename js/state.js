@@ -185,6 +185,7 @@
       applyTheme(theme);
       persistSettings();
       playClick();
+      if (typeof showToast === 'function') showToast('Тема изменена');
     }
 
     function savePrivacySettings() {
@@ -192,6 +193,7 @@
       privacySettings.avatar = document.getElementById('privacy-avatar').value;
       persistSettings();
       playClick();
+      if (typeof showToast === 'function') showToast('Настройки приватности сохранены');
       if (typeof liveBackend !== 'undefined' && liveBackend.isReady && liveBackend.isReady()) {
         liveBackend.updateProfile({
           phoneVisibility: privacySettings.phone,
@@ -222,6 +224,7 @@
       notificationSettings.preview = previewEl ? previewEl.checked : true;
       persistSettings();
       playClick();
+      if (typeof showToast === 'function') showToast('Настройки уведомлений сохранены');
       if (notificationSettings.desktop && 'Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission().then(perm => {
           if (perm !== 'granted') {
@@ -267,6 +270,7 @@
       applyChatWallpaper();
       persistSettings();
       playClick();
+      if (typeof showToast === 'function') showToast('Фон чата изменён');
     }
 
     function changeTextSize(size) {
@@ -274,6 +278,7 @@
       applyChatTextSize();
       persistSettings();
       playClick();
+      if (typeof showToast === 'function') showToast('Размер текста изменён');
     }
 
     function saveDataSettings() {
@@ -286,6 +291,7 @@
       persistSettings();
       playClick();
       if (typeof renderChat === 'function' && typeof activeId !== 'undefined' && activeId) renderChat();
+      if (typeof showToast === 'function') showToast('Настройки сохранены');
     }
 
     async function terminateSessions() {
@@ -293,10 +299,10 @@
       playClick();
       if (typeof liveBackend !== 'undefined' && liveBackend.isReady && liveBackend.isReady() && liveBackend.signOutOtherSessions) {
         const res = await liveBackend.signOutOtherSessions();
-        if (res.ok) alert('Все другие сессии завершены.');
-        else alert('Не удалось завершить сессии: ' + (res.error || 'неизвестная ошибка'));
+        if (res.ok) showToast('Все другие сессии завершены.');
+        else showToast('Не удалось завершить сессии: ' + (res.error || 'неизвестная ошибка'));
       } else {
-        alert('Вы не подключены к Supabase — других активных сессий нет.');
+        showToast('Вы не подключены к Supabase — других активных сессий нет.');
       }
     }
 

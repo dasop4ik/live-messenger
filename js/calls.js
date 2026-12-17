@@ -603,22 +603,22 @@
         return;
       }
       if (c.isGroup) {
-        alert('Групповые звонки пока не поддерживаются — позвоните собеседнику в личном чате.');
+        showToast('Групповые звонки пока не поддерживаются — позвоните собеседнику в личном чате.');
         return;
       }
       if (!isRealCallAvailable(c)) {
-        alert('Не удалось определить аккаунт собеседника для звонка. Удалите контакт и добавьте его заново (или попросите собеседника открыть чат с вами).');
+        showToast('Не удалось определить аккаунт собеседника для звонка. Удалите контакт и добавьте его заново (или попросите собеседника открыть чат с вами).');
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        alert('Ваш браузер не поддерживает звонки: нет доступа к микрофону.');
+        showToast('Ваш браузер не поддерживает звонки: нет доступа к микрофону.');
         return;
       }
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       } catch (err) {
-        alert('Не удалось получить доступ к микрофону: ' + (err && err.message ? err.message : err));
+        showToast('Не удалось получить доступ к микрофону: ' + (err && err.message ? err.message : err));
         return;
       }
       if (callState.active || callState.ending) {
@@ -711,7 +711,7 @@
                 if (botMediaRecorder && botMediaRecorder.state === 'recording') botMediaRecorder.stop();
               }, 10000);
             }).catch(err => {
-              alert('Не удалось получить доступ к микрофону: ' + err.message);
+              showToast('Не удалось получить доступ к микрофону: ' + err.message);
               endCall();
             });
           }, 1000);
@@ -735,7 +735,7 @@
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Микрофон недоступен');
           stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         } catch (err) {
-          alert('Не удалось получить доступ к микрофону: ' + (err && err.message ? err.message : err));
+          showToast('Не удалось получить доступ к микрофону: ' + (err && err.message ? err.message : err));
           if (callState.active && callState.callId === callId) declineCall();
           return;
         }
@@ -797,7 +797,7 @@
     async function toggleCamera() {
       if (cameraOn) { stopCamera(); playClick(); return; }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        alert('Камера не поддерживается вашим браузером.');
+        showToast('Камера не поддерживается вашим браузером.');
         return;
       }
       if (callState.pc && (!callState.connected || callState.ending)) return;
@@ -827,7 +827,7 @@
         }
       } catch (err) {
         console.warn('toggleCamera', err);
-        alert('Не удалось включить камеру: ' + (err && err.message ? err.message : err));
+        showToast('Не удалось включить камеру: ' + (err && err.message ? err.message : err));
       }
     }
 
@@ -858,7 +858,7 @@
       playClick();
       if (isScreenSharing) { stopScreenShare(); return; }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        alert('Демонстрация экрана не поддерживается вашим браузером.');
+        showToast('Демонстрация экрана не поддерживается вашим браузером.');
         return;
       }
       if (callState.pc && (!callState.connected || callState.ending)) return;
