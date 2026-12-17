@@ -295,7 +295,10 @@
     }
 
     async function terminateSessions() {
-      if (!confirm('Завершить все другие сессии? Это действие нельзя отменить.')) return;
+      const ok = typeof tgConfirm === 'function'
+        ? await tgConfirm('Завершить все другие сессии? Это действие нельзя отменить.', { okText: 'Завершить', danger: true })
+        : window.confirm('Завершить все другие сессии? Это действие нельзя отменить.');
+      if (!ok) return;
       playClick();
       if (typeof liveBackend !== 'undefined' && liveBackend.isReady && liveBackend.isReady() && liveBackend.signOutOtherSessions) {
         const res = await liveBackend.signOutOtherSessions();

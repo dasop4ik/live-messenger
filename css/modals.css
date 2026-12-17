@@ -708,7 +708,7 @@
       position: absolute;
       top: 15px;
       left: 10px;
-      right: 10px;
+      right: 52px;
       display: flex;
       gap: 4px;
       z-index: 3;
@@ -800,12 +800,21 @@
       border: none;
       color: #fff;
       font-size: 20px;
-      width: 30px;
-      height: 30px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
       cursor: pointer;
-      z-index: 2;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       transition: background .15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .story-viewer-close .ui-ico {
+      width: 18px;
+      height: 18px;
     }
 
     .story-viewer-close:hover {

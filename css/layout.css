@@ -196,11 +196,11 @@
     }
 
     .my-profile {
-      padding: 12px;
+      padding: 12px 10px;
       border-bottom: 1px solid var(--border-dark);
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 8px;
       background: rgba(255, 255, 255, .2);
       border-radius: 0;
       position: relative;
@@ -331,7 +331,7 @@
 
     .status-menu {
       position: absolute;
-      top: 45px;
+      top: calc(100% - 4px);
       right: 10px;
       background: var(--popup-bg);
       backdrop-filter: blur(10px);
@@ -384,17 +384,25 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      white-space: nowrap;
       min-width: 0;
     }
-    
+
+    /* Имя может занимать до двух строк, чтобы не обрезалось и не выталкивало кнопки. */
     #display-my-name {
-      flex: 1;
+      flex: 1 1 auto;
+      min-width: 0;
+      max-width: 100%;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.15;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      padding-bottom: 1px;
     }
-    
+
     .my-mood {
       font-size: 11px;
       color: var(--text-muted);
@@ -404,12 +412,23 @@
       text-overflow: ellipsis;
     }
 
+    /* Кнопки профиля/настроек/архива вынесены в отдельный блок,
+       который не сжимается и не обрезается длинным именем. */
+    .my-profile-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 3;
+    }
+
     .cloud-btn {
       background: var(--btn-bg);
       border: 1px solid var(--border-light);
       border-radius: 50%;
-      width: 26px;
-      height: 26px;
+      width: 28px;
+      height: 28px;
       cursor: pointer;
       transition: all .2s;
       box-shadow: 0 2px 5px rgba(0, 0, 0, .1);
@@ -418,6 +437,7 @@
       justify-content: center;
       flex-shrink: 0;
       padding: 0;
+      pointer-events: auto;
     }
 
     .cloud-btn:hover {

@@ -115,8 +115,12 @@
   }
 
   .cloud-btn {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .my-profile-actions {
+    gap: 4px;
   }
 
   .action-bar {
@@ -135,6 +139,35 @@
   .search-box input {
     font-size: 16px; /* не даём iOS зумить при фокусе */
     min-height: 38px;
+  }
+
+  /* Верхнее меню папок: все вкладки целиком помещаются на экране
+     телефона (даже «Архив»), ничего не обрезается и не прячется. */
+  .chat-folders {
+    gap: 4px;
+    padding: 6px 7px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-behavior: auto;
+  }
+
+  .chat-folders::-webkit-scrollbar {
+    display: none;
+    height: 0;
+  }
+
+  .chat-folder {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 4px;
+    min-height: 30px;
+    font-size: 11px;
+    line-height: 1.1;
+    white-space: nowrap;
+    text-align: center;
+    border-radius: 11px;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
 
   .contact {
@@ -799,5 +832,19 @@
 
   .messages {
     padding: 8px;
+  }
+}
+
+/* Очень узкие телефоны (320-350px): папки чатов чуть компактнее,
+   чтобы и «Непрочитанные», и «Архив» целиком помещались на экране. */
+@media (max-width: 350px) {
+  .chat-folders {
+    gap: 3px;
+    padding: 6px 4px;
+  }
+
+  .chat-folder {
+    padding: 6px 2px;
+    font-size: 10px;
   }
 }

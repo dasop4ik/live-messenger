@@ -455,7 +455,10 @@
     }
 
     async function logout() {
-      if (!confirm('Выйти из аккаунта?')) return;
+      const ok = typeof tgConfirm === 'function'
+        ? await tgConfirm('Выйти из аккаунта?', { okText: 'Выйти', danger: true })
+        : window.confirm('Выйти из аккаунта?');
+      if (!ok) return;
       playClick(); isLoggedIn = false; closeModal('modal-settings');
       document.body.classList.remove('mobile-chat-open');
       if (typeof cleanupCalls === 'function') cleanupCalls();

@@ -28,6 +28,39 @@
       return viewedStoryIds.has(String(id));
     }
 
+    // --- Лайки историй (как сердечко в Telegram) ---
+    let likedStoryIds = new Set();
+    try {
+      const arr = JSON.parse(localStorage.getItem('Live_story_likes') || '[]');
+      if (Array.isArray(arr)) likedStoryIds = new Set(arr.map(String));
+    } catch (e) { }
+
+    function persistLikedStories() {
+      try {
+        let arr = Array.from(likedStoryIds);
+        if (arr.length > 600) {
+          arr = arr.slice(-600);
+          likedStoryIds = new Set(arr);
+        }
+        localStorage.setItem('Live_story_likes', JSON.stringify(arr));
+      } catch (e) { }
+    }
+
+    function isStoryLiked(id) {
+      return likedStoryIds.has(String(id));
+    }
+
+    function updateStoryLikeButton(story) {
+      const btn = document.getElementById('story-like-btn');
+      if (!btn) return;
+      const liked = Boolean(story && isStoryLiked(story.id));
+      btn.classList.toggle('liked', liked);
+      const label = liked ? 'Убрать лайк' : 'Поставить лайк';
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+    }
+
     const STORY_RING_UNSEEN = '#4cd964';
     const STORY_RING_SEEN = 'rgba(142, 142, 147, .55)';
 
@@ -264,15 +297,19 @@
     function updateStoryReplyBar(story) {
       const bar = document.getElementById('story-reply-bar');
       const input = document.getElementById('story-reply-input');
+      const bottomBar = document.getElementById('story-bottom-bar');
       if (!bar) return;
       const mine = Boolean(story && (story.mine || story.author === myProfile.name));
+      // У своей истории нет комментария и лайка — оставляем только имя автора.
       bar.classList.toggle('active', !mine);
+      if (bottomBar) bottomBar.classList.toggle('own-story', mine);
       if (input) {
-        if (mine) { input.value = ''; }
+        if (mine) { input.value = ''; input.blur(); }
         else if (document.activeElement !== input) {
-          input.placeholder = 'Ответить ' + storyFirstName(story.author) + '…';
+          input.placeholder = 'Оставить комментарий…';
         }
       }
+      updateStoryLikeButton(story);
     }
 
     function renderStoryContent(animationDirection) {
@@ -372,7 +409,7 @@
 
       viewer.ontouchstart = (e) => {
         if (e.touches.length !== 1) { storyTouchStartX = null; return; }
-        if (e.target.closest('.story-reply-bar, button')) { storyTouchStartX = null; return; }
+        if (e.target.closest('.story-bottom-bar, button')) { storyTouchStartX = null; return; }
         storyTouchStartX = e.touches[0].clientX;
         storyTouchStartY = e.touches[0].clientY;
         storyTouchMoved = false;
@@ -408,7 +445,7 @@
 
       viewer.onclick = (e) => {
         if (storyTouchMoved && Date.now() - storyTouchEndedAt < 500) { storyTouchMoved = false; return; }
-        if (e.target.closest('button, input, .story-reply-bar')) return;
+        if (e.target.closest('.story-bottom-bar, button, input, .story-reply-bar')) return;
         if (!viewer.classList.contains('active')) return;
         const rect = viewer.getBoundingClientRect();
         const x = e.clientX - rect.left;
@@ -417,20 +454,30 @@
       };
     }
 
+    function storyPreviewText(story) {
+      const rawPreview = story && story.content ? String(story.content).slice(0, 60) : 'История';
+      return rawPreview.replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
+    }
+
+    function findStoryContact(story) {
+      if (!story) return null;
+      return contacts.find(x => !x.isGroup && !x.isSaved && (x.name === story.author || (story.username && x.username === story.username))) || null;
+    }
+
     function sendStoryReply() {
       const input = document.getElementById('story-reply-input');
       const text = (input ? input.value : '').trim();
       if (!text) return;
       const story = currentStoriesArray[currentStoryIndex];
       if (!story) return;
-      const c = contacts.find(x => !x.isGroup && (x.name === story.author || (story.username && x.username === story.username)));
-      if (!c) { showToast('Контакт для ответа не найден'); return; }
+      if (story.mine || story.author === myProfile.name) return;
+      const c = findStoryContact(story);
+      if (!c) { if (typeof showToast === 'function') showToast('Контакт для комментария не найден'); return; }
       playClick();
-      const rawPreview = story.content ? String(story.content).slice(0, 60) : 'История';
-      const preview = rawPreview.replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
+      const preview = storyPreviewText(story);
       const msgObj = {
         who: 'me',
-        text: 'В ответ на историю: «' + preview + '»\n' + text,
+        text: 'Комментарий к истории: «' + preview + '»\n' + text,
         time: getNowTime(),
         id: liveBackend.newId(),
         read: false
@@ -439,6 +486,55 @@
       closeStoryViewer(true);
       if (typeof selectContact === 'function') selectContact(c.id);
       liveBackend.enqueueMessage(c.id, msgObj);
+      if (typeof showToast === 'function') showToast('Комментарий отправлен в личные сообщения');
+    }
+
+    // Лайк истории: сердечко остаётся «закрашенным», а автору в личку
+    // уходит сообщение с реакцией (как в Telegram).
+    function likeCurrentStory() {
+      const story = currentStoriesArray[currentStoryIndex];
+      if (!story) return;
+      if (story.mine || story.author === myProfile.name) return;
+      playClick();
+      const btn = document.getElementById('story-like-btn');
+      const id = String(story.id);
+      if (likedStoryIds.has(id)) {
+        likedStoryIds.delete(id);
+        persistLikedStories();
+        updateStoryLikeButton(story);
+        if (typeof showToast === 'function') showToast('Лайк убран');
+        return;
+      }
+      likedStoryIds.add(id);
+      persistLikedStories();
+      updateStoryLikeButton(story);
+      if (btn) {
+        btn.classList.remove('pop');
+        void btn.offsetWidth;
+        btn.classList.add('pop');
+        setTimeout(() => btn.classList.remove('pop'), 500);
+      }
+      const burst = document.getElementById('story-like-burst');
+      if (burst) {
+        burst.classList.remove('show');
+        void burst.offsetWidth;
+        burst.classList.add('show');
+        setTimeout(() => burst.classList.remove('show'), 750);
+      }
+      const c = findStoryContact(story);
+      if (c) {
+        const preview = storyPreviewText(story);
+        liveBackend.enqueueMessage(c.id, {
+          who: 'me',
+          text: '❤️ Реакция на историю: «' + preview + '»',
+          time: getNowTime(),
+          id: liveBackend.newId(),
+          read: false
+        });
+        if (typeof showToast === 'function') showToast('Лайк отправлен автору');
+      } else {
+        if (typeof showToast === 'function') showToast('Вам понравилась история');
+      }
     }
 
     (function initStoryReplyBar() {

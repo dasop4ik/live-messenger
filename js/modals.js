@@ -1,4 +1,14 @@
-    function openModal(id) {playClick(); document.getElementById(id).classList.add('active'); if (id === 'modal-add-group') renderGroupCheckboxes();}
+    function openModal(id) {
+      playClick();
+      ['info-cloud', 'archive-popup', 'contact-profile-popup', 'status-menu'].forEach(pid => {
+        const p = document.getElementById(pid);
+        if (p) p.classList.remove('active');
+      });
+      const dot = document.getElementById('my-status-dot');
+      if (dot) dot.classList.remove('menu-open');
+      document.getElementById(id).classList.add('active');
+      if (id === 'modal-add-group') renderGroupCheckboxes();
+    }
     function closeModal(id) {playClick(); document.getElementById(id).classList.remove('active'); if (id === 'modal-add-contact') document.getElementById('add-contact-error').classList.remove('show');}
         function toggleArchive(event) {
       if (event) event.stopPropagation();

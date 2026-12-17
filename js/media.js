@@ -770,8 +770,12 @@
       if (!isSelectMode) return; if (selectedMsgs.has(msgId)) selectedMsgs.delete(msgId); else selectedMsgs.add(msgId);
       document.getElementById('selectedCount').textContent = `Выбрано: ${selectedMsgs.size}`; renderChat();
     }
-    function deleteSelected() {
-      if (selectedMsgs.size === 0) return; if (!confirm(`Удалить ${selectedMsgs.size} сообщений?`)) return;
+    async function deleteSelected() {
+      if (selectedMsgs.size === 0) return;
+      const ok = typeof tgConfirm === 'function'
+        ? await tgConfirm(`Удалить выбранные сообщения (${selectedMsgs.size})?`, { okText: 'Удалить', danger: true })
+        : window.confirm(`Удалить ${selectedMsgs.size} сообщений?`);
+      if (!ok) return;
       playTrashSound();
       selectedMsgs.forEach(id => liveBackend.deleteMessage(id));
       threads[activeId] = threads[activeId].filter(m => !selectedMsgs.has(m.id)); closeSelectMode();
@@ -799,11 +803,15 @@
       });
       document.getElementById('modal-forward').classList.add('active');
     }
-    function actionDelete() {
+    async function actionDelete() {
       if (!contextTargetMsg) return; playClick();
       const c = contacts.find(x => x.id === activeId); const isAdmin = c.isGroup && c.admin === myProfile.name;
       if (contextTargetMsg.who !== 'me' && !isAdmin) {showToast('Вы можете удалять только свои сообщения!'); contextMenu.classList.remove('active'); return;}
-      if (!confirm('Удалить это сообщение?')) return; playTrashSound();
+      const ok = typeof tgConfirm === 'function'
+        ? await tgConfirm('Удалить это сообщение?', { okText: 'Удалить', danger: true })
+        : window.confirm('Удалить это сообщение?');
+      if (!ok) return;
+      playTrashSound();
       liveBackend.deleteMessage(contextTargetMsg.id);
       threads[activeId] = threads[activeId].filter(m => m.id !== contextTargetMsg.id); renderChat(); contextMenu.classList.remove('active');
       if (activeId === 'saved_messages' && typeof persistSavedMessages === 'function') persistSavedMessages();
@@ -815,8 +823,12 @@
       g.admin = memberName; liveBackend.updateContact(g);
       showToast(`${memberName} теперь администратор группы.`); toggleContactProfile({stopPropagation: () => { }});
     }
-    function kickMember(groupId, memberName) {
-      if (!confirm(`Исключить ${memberName} из группы?`)) return; playTrashSound();
+    async function kickMember(groupId, memberName) {
+      const ok = typeof tgConfirm === 'function'
+        ? await tgConfirm(`Исключить ${memberName} из группы?`, { okText: 'Исключить', danger: true })
+        : window.confirm(`Исключить ${memberName} из группы?`);
+      if (!ok) return;
+      playTrashSound();
       const g = contacts.find(x => x.id === groupId); if (!g) return;
       g.members = g.members.filter(name => name !== memberName); liveBackend.updateContact(g);
       renderChat(); toggleContactProfile({stopPropagation: () => { }});

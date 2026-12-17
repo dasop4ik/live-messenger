@@ -1123,20 +1123,103 @@
       transform: scale(.94);
     }
 
-    .chat-action-btn .action-icon {
-      width: 22px;
-      height: 22px;
-      display: none;
-      pointer-events: none;
+    .chat-action-btn {
+      position: relative;
+      overflow: hidden;
     }
 
-    .chat-action-btn.is-send .icon-send {
+    .chat-action-btn .action-icon {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 22px;
+      height: 22px;
       display: block;
-      transform: translateX(-1px);
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+
+    /* Анимация как в Telegram: при вводе текста самолётик «прилетает»
+       и занимает место микрофона, а микрофон уезжает вниз. Когда текст
+       стёрт — микрофон поднимается обратно, самолётик улетает. */
+    .chat-action-btn.is-send .icon-send {
+      animation: tgPlaneIn .34s cubic-bezier(.2, .85, .3, 1.2) both;
+    }
+
+    .chat-action-btn.is-send .icon-mic {
+      animation: tgMicDown .26s ease-in both;
+    }
+
+    .chat-action-btn.is-voice .icon-send {
+      animation: tgPlaneOut .22s ease-in both;
     }
 
     .chat-action-btn.is-voice .icon-mic {
-      display: block;
+      animation: tgMicUp .32s cubic-bezier(.2, .9, .3, 1.25) both;
+    }
+
+    .chat-action-btn .icon-send {
+      transform: translateX(-1px);
+    }
+
+    @keyframes tgPlaneIn {
+      0% {
+        opacity: 0;
+        transform: translate(22px, -24px) rotate(-40deg) scale(.25);
+      }
+      55% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 1;
+        transform: translateX(-1px) rotate(0deg) scale(1);
+      }
+    }
+
+    @keyframes tgPlaneOut {
+      0% {
+        opacity: 1;
+        transform: translateX(-1px) rotate(0deg) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(22px, -24px) rotate(-40deg) scale(.25);
+      }
+    }
+
+    @keyframes tgMicDown {
+      0% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(160%) scale(.7);
+      }
+    }
+
+    @keyframes tgMicUp {
+      0% {
+        opacity: 0;
+        transform: translateY(160%) scale(.7);
+      }
+      70% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .chat-action-btn .action-icon {
+        animation: none !important;
+        transition: opacity .12s linear;
+      }
+      .chat-action-btn.is-send .icon-send { opacity: 1; transform: translateX(-1px); }
+      .chat-action-btn.is-voice .icon-mic { opacity: 1; transform: none; }
     }
 
     .chat-action-btn.recording {
@@ -1646,55 +1729,41 @@
     }
 
     /* ==== ????? ????? ==== */
+    /* Все пять папок помещаются в ширину сайдбара без обрезки и прокрутки. */
     .chat-folders {
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 8px 5px;
+      gap: 4px;
+      padding: 6px 6px 5px;
       overflow-x: auto;
       overflow-y: hidden;
       white-space: nowrap;
       border-bottom: 1px solid var(--border-dark);
       background: rgba(128, 128, 128, .05);
-      scrollbar-width: thin;
-      scrollbar-color: rgba(74, 144, 226, .55) transparent;
+      scrollbar-width: none;
       -webkit-overflow-scrolling: touch;
-      scroll-behavior: smooth;
-      scroll-padding: 0 8px;
+      scroll-behavior: auto;
     }
 
     .chat-folders::-webkit-scrollbar {
-      display: block;
-      height: 5px;
-    }
-
-    .chat-folders::-webkit-scrollbar-track {
-      background: rgba(128, 128, 128, .12);
-      border-radius: 4px;
-      margin: 0 8px;
-    }
-
-    .chat-folders::-webkit-scrollbar-thumb {
-      background: rgba(74, 144, 226, .55);
-      border-radius: 4px;
-    }
-
-    .chat-folders::-webkit-scrollbar-thumb:hover {
-      background: rgba(74, 144, 226, .8);
+      display: none;
+      height: 0;
     }
 
     .chat-folder {
-      flex: 0 0 auto;
-      padding: 4px 9px;
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 4px 4px;
       border-radius: 14px;
       border: 1px solid var(--border-light);
       background: var(--btn-bg);
       color: var(--text-muted);
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       white-space: nowrap;
+      text-align: center;
       transition: background .2s, color .2s, border-color .2s;
     }
 
@@ -1844,16 +1913,68 @@
     }
 
     /* ==== ????? ?? ??????? ==== */
-    .story-reply-bar {
+    /* Нижняя панель истории как в Telegram: аватар и имя автора,
+       поле комментария (уходит автору в личку) и кнопка-сердечко. */
+    .story-bottom-bar {
       position: absolute;
-      left: 50%;
-      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-      transform: translateX(-50%);
-      width: min(340px, calc(100% - 24px));
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 34px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .55) 55%, rgba(0, 0, 0, .75) 100%);
+      pointer-events: none;
+    }
+
+    .story-bottom-bar > * {
+      pointer-events: auto;
+    }
+
+    .story-author-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: min(420px, 100%);
+      margin: 0 auto;
+      color: #fff;
+      min-width: 0;
+    }
+
+    .story-author-row .story-viewer-avatar {
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, .55);
+    }
+
+    .story-viewer-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .story-author-row .story-viewer-time {
+      margin-left: auto;
+      margin-right: 0;
+      flex-shrink: 0;
+      font-size: 11px;
+      color: rgba(255, 255, 255, .8);
+    }
+
+    .story-reply-bar {
       display: none;
       align-items: center;
       gap: 8px;
-      z-index: 12;
+      width: min(420px, 100%);
+      margin: 0 auto;
     }
 
     .story-reply-bar.active {
@@ -1863,34 +1984,41 @@
     .story-reply-bar input {
       flex: 1;
       min-width: 0;
-      padding: 10px 14px;
+      height: 42px;
+      padding: 10px 16px;
       border-radius: 22px;
       border: 1px solid rgba(255, 255, 255, .35);
-      background: rgba(20, 20, 20, .65);
+      background: rgba(20, 20, 20, .6);
       color: #fff;
       font-family: inherit;
       font-size: 13px;
       outline: none;
       backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
     }
 
     .story-reply-bar input::placeholder {
-      color: rgba(255, 255, 255, .72);
+      color: rgba(255, 255, 255, .75);
+    }
+
+    .story-reply-bar input:focus {
+      border-color: rgba(255, 255, 255, .75);
+      background: rgba(20, 20, 20, .75);
     }
 
     .story-reply-bar button {
-      width: 40px;
-      height: 40px;
+      width: 42px;
+      height: 42px;
       border-radius: 50%;
       border: none;
-      background: #4a90e2;
+      background: #3390ec;
       color: #fff;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      transition: filter .2s, transform .15s;
+      transition: filter .2s, transform .15s, background .2s, color .2s;
     }
 
     .story-reply-bar button:hover {
@@ -1899,8 +2027,165 @@
     }
 
     .story-reply-bar button .ui-ico {
-      width: 18px;
-      height: 18px;
+      width: 19px;
+      height: 19px;
+    }
+
+    .story-reply-bar .story-like-btn {
+      background: rgba(20, 20, 20, .55);
+      border: 1px solid rgba(255, 255, 255, .35);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .story-reply-bar .story-like-btn .ui-ico {
+      width: 21px;
+      height: 21px;
+      transition: fill .15s, transform .15s;
+    }
+
+    .story-reply-bar .story-like-btn.liked {
+      background: #fff;
+      border-color: #fff;
+      color: #ff3b5c;
+    }
+
+    .story-reply-bar .story-like-btn.liked .ui-ico {
+      fill: currentColor;
+    }
+
+    .story-reply-bar .story-like-btn.pop {
+      animation: storyHeartPop .45s cubic-bezier(.34, 1.56, .64, 1);
+    }
+
+    @keyframes storyHeartPop {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.35); }
+      65% { transform: scale(.9); }
+      100% { transform: scale(1); }
+    }
+
+    .story-like-burst {
+      position: absolute;
+      left: 50%;
+      top: 42%;
+      transform: translate(-50%, -50%) scale(.4);
+      color: #ff3b5c;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 11;
+      filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .35));
+    }
+
+    .story-like-burst .ui-ico {
+      width: 96px;
+      height: 96px;
+      fill: currentColor;
+      stroke: #fff;
+      stroke-width: 1.4;
+    }
+
+    .story-like-burst.show {
+      animation: storyBurst .7s ease-out both;
+    }
+
+    @keyframes storyBurst {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(-12deg); }
+      25% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(6deg); }
+      60% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+      100% { opacity: 0; transform: translate(-50%, -62%) scale(1.12) rotate(0deg); }
+    }
+
+    /* ===== Диалог подтверждения в стиле Telegram ===== */
+    .tg-confirm-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 110000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, .45);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity .18s ease, visibility .18s ease;
+    }
+
+    .tg-confirm-overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .tg-confirm-box {
+      width: min(380px, 100%);
+      background: #fff;
+      color: #1c1c1e;
+      border-radius: 14px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, .35);
+      overflow: hidden;
+      transform: scale(.94);
+      transition: transform .2s cubic-bezier(.2, .9, .3, 1.1);
+    }
+
+    .tg-confirm-overlay.active .tg-confirm-box {
+      transform: scale(1);
+    }
+
+    .tg-confirm-text {
+      padding: 22px 22px 18px;
+      font-size: 15px;
+      line-height: 1.4;
+      font-weight: 500;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+
+    .tg-confirm-actions {
+      display: flex;
+      border-top: 1px solid rgba(0, 0, 0, .1);
+    }
+
+    .tg-confirm-btn {
+      flex: 1;
+      padding: 13px 10px;
+      border: none;
+      background: transparent;
+      color: #3390ec;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s;
+    }
+
+    .tg-confirm-btn + .tg-confirm-btn {
+      border-left: 1px solid rgba(0, 0, 0, .1);
+    }
+
+    .tg-confirm-btn:hover {
+      background: rgba(51, 144, 236, .08);
+    }
+
+    .tg-confirm-btn.danger {
+      color: #e53935;
+    }
+
+    .tg-confirm-btn.danger:hover {
+      background: rgba(229, 57, 53, .08);
+    }
+
+    body.theme-dark .tg-confirm-box {
+      background: #2c2c2e;
+      color: #f2f2f7;
+    }
+
+    body.theme-dark .tg-confirm-actions,
+    body.theme-dark .tg-confirm-btn + .tg-confirm-btn {
+      border-color: rgba(255, 255, 255, .12);
+    }
+
+    body.theme-dark .tg-confirm-btn.danger {
+      color: #ff6961;
     }
 
     /* ===== Всплывающие уведомления в стиле Telegram ===== */

@@ -1,5 +1,6 @@
 // Всплывающие уведомления в стиле Telegram: тёмная скруглённая плашка
 // внизу по центру, которая сама исчезает через пару секунд.
+// Плюс диалог подтверждения в стиле Telegram (вместо системных alert/confirm).
 (function () {
   'use strict';
 
@@ -48,7 +49,70 @@
     return toast;
   }
 
+  // ---------- Диалог подтверждения в стиле Telegram ----------
+  let confirmResolve = null;
+  let confirmLastFocus = null;
+
+  function ensureConfirmDom() {
+    let overlay = document.getElementById('tg-confirm');
+    if (overlay) return overlay;
+    overlay = document.createElement('div');
+    overlay.id = 'tg-confirm';
+    overlay.className = 'tg-confirm-overlay';
+    overlay.innerHTML =
+      '<div class="tg-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="tg-confirm-text">' +
+        '<div class="tg-confirm-text" id="tg-confirm-text"></div>' +
+        '<div class="tg-confirm-actions">' +
+          '<button type="button" class="tg-confirm-btn" id="tg-confirm-cancel"></button>' +
+          '<button type="button" class="tg-confirm-btn" id="tg-confirm-ok"></button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay) closeTgConfirm(false);
+    });
+    overlay.querySelector('#tg-confirm-cancel').addEventListener('click', () => closeTgConfirm(false));
+    overlay.querySelector('#tg-confirm-ok').addEventListener('click', () => closeTgConfirm(true));
+    document.addEventListener('keydown', e => {
+      if (!overlay.classList.contains('active')) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeTgConfirm(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); closeTgConfirm(true); }
+    });
+    return overlay;
+  }
+
+  function closeTgConfirm(result) {
+    const overlay = document.getElementById('tg-confirm');
+    if (!overlay || !overlay.classList.contains('active')) return;
+    overlay.classList.remove('active');
+    const resolve = confirmResolve;
+    confirmResolve = null;
+    // Возвращаем фокус туда, где он был до открытия диалога.
+    if (confirmLastFocus && typeof confirmLastFocus.focus === 'function') {
+      try { confirmLastFocus.focus({ preventScroll: true }); } catch (e) { }
+    }
+    confirmLastFocus = null;
+    if (resolve) resolve(result);
+  }
+
+  function tgConfirm(message, options) {
+    const opts = options || {};
+    const overlay = ensureConfirmDom();
+    if (confirmResolve) closeTgConfirm(false);
+    confirmLastFocus = document.activeElement;
+    document.getElementById('tg-confirm-text').textContent = message == null ? '' : String(message);
+    const cancelBtn = document.getElementById('tg-confirm-cancel');
+    const okBtn = document.getElementById('tg-confirm-ok');
+    cancelBtn.textContent = opts.cancelText || 'Отмена';
+    okBtn.textContent = opts.okText || 'ОК';
+    okBtn.classList.toggle('danger', !!opts.danger);
+    overlay.classList.add('active');
+    setTimeout(() => { try { okBtn.focus({ preventScroll: true }); } catch (e) { } }, 30);
+    return new Promise(resolve => { confirmResolve = resolve; });
+  }
+
   window.showToast = showToast;
   window.tgToast = showToast;
+  window.tgConfirm = tgConfirm;
   window.alert = function (msg) { showToast(msg, 'error'); };
 })();

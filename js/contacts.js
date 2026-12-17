@@ -113,8 +113,12 @@
       contactProfilePopup.classList.add('active'); infoCloud.classList.remove('active');
       document.body.classList.add('mobile-chat-open');
     }
-    function deleteContact(id) {
-      if (!confirm('Delete this contact?')) return; playTrashSound(); contactProfilePopup.classList.remove('active');
+    async function deleteContact(id) {
+      const target = contacts.find(x => x.id === id);
+      const ok = typeof tgConfirm === 'function'
+        ? await tgConfirm('Удалить контакт' + (target && target.name ? ' «' + target.name + '»' : '') + '? Это действие нельзя отменить.', { okText: 'Удалить', danger: true })
+        : window.confirm('Удалить контакт?');
+      if (!ok) return; playTrashSound(); contactProfilePopup.classList.remove('active');
       if (callState.active && callState.contactId === id) endCall();
       archivedContacts.delete(id);
       if (liveBackend.isReady()) liveBackend.deleteContact(id);
