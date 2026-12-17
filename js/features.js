@@ -15,6 +15,29 @@
     });
   }
 
+  function revealActiveFolder() {
+    const strip = document.getElementById('chatFolders');
+    const btn = strip && strip.querySelector('.chat-folder.active');
+    if (!strip || !btn) return;
+    const left = btn.offsetLeft;
+    const right = left + btn.offsetWidth;
+    if (left < strip.scrollLeft) strip.scrollLeft = Math.max(0, left - 8);
+    else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth + 8;
+  }
+
+  // Прокрутка полосы папок колёсиком мыши по горизонтали.
+  function initChatFolderScroll() {
+    const strip = document.getElementById('chatFolders');
+    if (!strip || strip.dataset.wheelBound) return;
+    strip.dataset.wheelBound = '1';
+    strip.addEventListener('wheel', e => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        strip.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+  }
+
   function setChatFolder(folder, el) {
     if (!CHAT_FOLDERS.includes(folder)) folder = 'all';
     window.activeFolder = folder;
@@ -22,6 +45,7 @@
     syncChatFolderUI();
     if (typeof playClick === 'function') playClick();
     if (typeof renderContacts === 'function') renderContacts();
+    revealActiveFolder();
   }
 
   // ---------- Закреплённые чаты ----------
@@ -226,5 +250,6 @@
   window.refreshChatSearchHighlights = refreshChatSearchHighlights;
 
   syncChatFolderUI();
+  initChatFolderScroll();
   ensureSavedContact();
 })();

@@ -41,9 +41,10 @@
 
       filtered.forEach(c => {
         const div = document.createElement('div'); div.className = 'contact' + (c.id === activeId ? ' active' : '');
-        let sc = ''; if (c.status === 'online') sc = 'status-online'; if (c.status === 'court') sc = 'status-court'; if (c.status === 'away') sc = 'status-away';
         let pt = c.phone || 'Hidden';
         let ah = renderAvatar(c.avatar);
+        // Кружок статуса — маленький, на аватаре (как в Telegram).
+        const presence = (!c.isGroup && !c.isSaved) ? getPresenceDotHtml(c.status, true) : '';
 
         let badgeHtml = '';
         if (unreadCounts[c.id] > 0) {
@@ -61,7 +62,7 @@
           : `<div class="contact-actions">${pinBtnHtml}<div class="edit-contact-btn" title="Изменить">${ic('edit')}</div><div class="delete-btn" title="Удалить">${ic('trash')}</div></div>`;
         const namePrefix = c.isSaved ? `${ic('bookmarkFill')} ` : (pinned ? `${ic('pin')} ` : '');
 
-        div.innerHTML = `<div class="contact-avatar-container" onclick="event.stopPropagation(); openFullProfile('${c.id}')">${ah}</div><div class="contact-info" onclick="event.stopPropagation(); selectContact('${c.id}')"><div class="contact-name">${namePrefix}${c.name} ${badgeHtml}</div><div class="contact-phone">${subline}</div></div><div class="contact-status ${sc}"></div>${actionsHtml}`;
+        div.innerHTML = `<div class="contact-avatar-wrap"><div class="contact-avatar-container" onclick="event.stopPropagation(); openFullProfile('${c.id}')">${ah}</div>${presence}</div><div class="contact-info" onclick="event.stopPropagation(); selectContact('${c.id}')"><div class="contact-name">${namePrefix}${c.name} ${badgeHtml}</div><div class="contact-phone">${subline}</div></div>${actionsHtml}`;
 
         const pinEl = div.querySelector('.pin-contact-btn');
         if (pinEl) pinEl.onclick = e => {e.stopPropagation(); togglePinChat(c.id);};
@@ -168,11 +169,12 @@
       }
 
       const statusEl = document.getElementById('up-status');
-      const statusMap = { online: 'в сети', away: 'отошёл', court: 'не беспокоить', busy: 'занят' };
       if (c.isGroup) {
         statusEl.textContent = `Участников: ${(c.members || []).length}`;
+      } else if (c.isSaved) {
+        statusEl.textContent = 'Заметки';
       } else {
-        statusEl.textContent = statusMap[c.status] || c.mood || 'не в сети';
+        statusEl.textContent = getStatusText(c.status, true);
       }
 
       const rows = [];
@@ -183,7 +185,8 @@
       } else {
         if (c.phone) rows.push(['Телефон', c.phone]);
         if (c.username) rows.push(['Username', '@' + c.username]);
-        rows.push(['Статус', statusMap[c.status] || c.status || '—']);
+        if (c.isSaved) rows.push(['Статус', 'Заметки']);
+        else rows.push(['Статус', getStatusText(c.status, true)]);
         if (c.bio) rows.push(['О себе', c.bio]);
       }
       document.getElementById('up-rows').innerHTML = rows.map(([label, value]) =>

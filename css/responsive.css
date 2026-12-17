@@ -146,6 +146,12 @@
     height: 44px;
   }
 
+  .contact-avatar-wrap .presence-dot {
+    width: 9px;
+    height: 9px;
+    border-width: 1.5px;
+  }
+
   .contact-name {
     font-size: 14px;
   }

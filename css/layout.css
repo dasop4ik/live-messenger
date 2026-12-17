@@ -232,10 +232,10 @@
       position: absolute;
       bottom: 0;
       right: 0;
-      width: 16px;
-      height: 16px;
+      width: 12px;
+      height: 12px;
       border-radius: 50%;
-      border: 2.5px solid #fff;
+      border: 2px solid #fff;
       box-shadow: 0 0 0 1px rgba(0, 0, 0, .15), 0 2px 4px rgba(0, 0, 0, .3);
       cursor: pointer;
       transition: transform .2s, box-shadow .2s;
@@ -252,6 +252,14 @@
 
     .my-status-dot.busy {
       background: #ff3b30;
+    }
+
+    .my-status-dot.invisible {
+      background: repeating-linear-gradient(45deg, #9aa0a6 0 3px, #6f767d 3px 6px);
+    }
+
+    .my-status-dot.offline {
+      background: #9aa0a6;
     }
 
     .my-status-dot:hover {
@@ -311,6 +319,14 @@
 
     .status-dot.busy {
       background: #ff3b30;
+    }
+
+    .status-dot.invisible {
+      background: repeating-linear-gradient(45deg, #9aa0a6 0 3px, #6f767d 3px 6px);
+    }
+
+    .status-dot.offline {
+      background: #9aa0a6;
     }
 
     .status-menu {
@@ -589,5 +605,71 @@
 
     .status-away {
       background: #ffcc00;
+    }
+
+    .status-busy {
+      background: #ff3b30;
+    }
+
+    .status-invisible {
+      background: #9aa0a6;
+    }
+
+    .status-offline {
+      background: #9aa0a6;
+    }
+
+    /* Маленький кружок присутствия на аватаре (как в Telegram) */
+    .contact-avatar-wrap {
+      position: relative;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 0;
+    }
+
+    .presence-dot {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 1.5px solid #fff;
+      box-sizing: content-box;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+      pointer-events: none;
+    }
+
+    .presence-dot.online {
+      background: #4cd964;
+    }
+
+    .presence-dot.away {
+      background: #f5a623;
+    }
+
+    .presence-dot.busy {
+      background: #ff3b30;
+    }
+
+    .presence-dot.invisible,
+    .presence-dot.offline {
+      background: #9aa0a6;
+    }
+
+    .chat-header-avatar-wrap .presence-dot {
+      right: -2px;
+      bottom: -2px;
+      width: 9px;
+      height: 9px;
+      border-color: var(--bg-header, #fff);
+    }
+
+    .chat-status-label {
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
     }
 

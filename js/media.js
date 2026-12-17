@@ -562,12 +562,106 @@
     }
 
     function actionReply() {
-      if (!contextTargetMsg) return; playClick(); replyToMsg = contextTargetMsg;
-      document.getElementById('replyName').textContent = contextTargetMsg.who === 'me' ? myProfile.name : (contextTargetMsg.author || contacts.find(x => x.id === activeId).name);
-      let text = contextTargetMsg.text || 'Медиафайл'; if (contextTargetMsg.type === 'poll') text = 'Опрос'; if (contextTargetMsg.type === 'location') text = 'Геолокация';
-      document.getElementById('replyText').textContent = text;
-      document.getElementById('replyBanner').classList.add('active'); inputEl.focus(); contextMenu.classList.remove('active');
+      if (!contextTargetMsg) return;
+      startReplyToMessage(contextTargetMsg, true);
+      if (typeof contextMenu !== 'undefined' && contextMenu) contextMenu.classList.remove('active');
     }
+
+    // Единая точка для ответа: из контекстного меню, двойного клика и свайпа.
+    function startReplyToMessage(msg, focusInput) {
+      if (!msg) return false;
+      playClick();
+      replyToMsg = msg;
+      document.getElementById('replyName').textContent = msg.who === 'me' ? myProfile.name : (msg.author || (contacts.find(x => x.id === activeId) || {}).name || '');
+      let text = msg.text || 'Медиафайл';
+      if (msg.type === 'poll') text = 'Опрос';
+      if (msg.type === 'location') text = 'Геолокация';
+      if (msg.type === 'image') text = 'Фото';
+      if (msg.type === 'video') text = 'Видео';
+      if (msg.type === 'audio') text = 'Голосовое сообщение';
+      if (msg.type === 'file') text = msg.filename || 'Файл';
+      document.getElementById('replyText').textContent = text;
+      document.getElementById('replyBanner').classList.add('active');
+      if (focusInput !== false) {
+        try { inputEl.focus({ preventScroll: true }); } catch (e) { inputEl.focus(); }
+      }
+      return true;
+    }
+
+    function replyToMessageById(msgId) {
+      if (!msgId || !activeId || !threads[activeId]) return false;
+      const msg = threads[activeId].find(m => m.id === msgId);
+      if (!msg) return false;
+      return startReplyToMessage(msg, false);
+    }
+
+    // Свайп вправо по сообщению/медиа — ответ, как в Telegram.
+    (function initMessageSwipeReply() {
+      if (!messagesEl) return;
+      let swipe = null;
+      const SWIPE_TRIGGER = 56;
+      const SWIPE_MAX_SHIFT = 64;
+
+      const resetSwipeEl = (s, animate) => {
+        if (!s || !s.el) return;
+        s.el.style.transition = animate ? 'transform .16s ease' : 'none';
+        s.el.style.transform = '';
+        if (animate) setTimeout(() => { if (s.el) s.el.style.transition = ''; }, 180);
+      };
+
+      messagesEl.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1 || isSelectMode) { swipe = null; return; }
+        const target = e.target;
+        if (target.closest('a, button, input, textarea, select, video, audio, .voice-message, .story-reply-bar')) { swipe = null; return; }
+        const msgEl = target.closest('.msg');
+        if (!msgEl) { swipe = null; return; }
+        swipe = { el: msgEl, id: msgEl.dataset.id, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, dy: 0, active: false };
+      }, { passive: true });
+
+      messagesEl.addEventListener('touchmove', e => {
+        if (!swipe) return;
+        const t = e.touches[0];
+        const dx = t.clientX - swipe.x;
+        const dy = t.clientY - swipe.y;
+        swipe.dx = dx; swipe.dy = dy;
+        if (!swipe.active) {
+          // Ждём явного горизонтального свайпа вправо, чтобы не мешать прокрутке.
+          if (dx > 8 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+            swipe.active = true;
+            swipe.el.style.transition = 'none';
+            swipe.el.classList.add('swiping-reply');
+          } else if (Math.abs(dy) > 8 || Math.abs(dx) > 8) {
+            swipe = null;
+          }
+          return;
+        }
+        if (dx <= 0) {
+          swipe.el.style.transform = '';
+          return;
+        }
+        // Небольшое сопротивление после предела, чтобы свайп ощущался живым.
+        const shift = Math.min(SWIPE_MAX_SHIFT, dx);
+        swipe.el.style.transform = `translateX(${shift}px)`;
+      }, { passive: true });
+
+      const finishSwipe = (e, cancelled) => {
+        if (!swipe) return;
+        const s = swipe; swipe = null;
+        s.el.classList.remove('swiping-reply');
+        const dx = s.dx, dy = s.dy;
+        const touch = e && e.changedTouches && e.changedTouches[0];
+        const finalDx = touch ? touch.clientX - s.x : dx;
+        const finalDy = touch ? touch.clientY - s.y : dy;
+        resetSwipeEl(s, true);
+        if (cancelled) return;
+        if (s.active && finalDx >= SWIPE_TRIGGER && Math.abs(finalDy) < 60 && Math.abs(finalDx) > Math.abs(finalDy) * 1.2) {
+          replyToMessageById(s.id);
+        }
+      };
+      messagesEl.addEventListener('touchend', e => finishSwipe(e, false), { passive: true });
+      messagesEl.addEventListener('touchcancel', e => finishSwipe(e, true), { passive: true });
+    })();
+
     function cancelReply() {replyToMsg = null; document.getElementById('replyBanner').classList.remove('active'); playClick();}
 
     function actionForward() {

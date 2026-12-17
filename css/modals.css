@@ -691,6 +691,18 @@
       transition: transform 0.3s ease, opacity 0.3s ease; /* Для плавной смены */
     }
 
+    .story-viewer-content.text-only {
+      background: linear-gradient(150deg, #2b1055 0%, #7597de 100%);
+    }
+
+    .story-viewer-time {
+      font-size: 11px;
+      color: rgba(255, 255, 255, .8);
+      margin-left: auto;
+      margin-right: 30px;
+      white-space: nowrap;
+    }
+
     /* НОВЫЕ СТИЛИ ДЛЯ НАВИГАЦИИ И АНИМАЦИЙ */
     .story-progress-container {
       position: absolute;
@@ -712,7 +724,6 @@
       height: 100%;
       background: #fff;
       width: 0%;
-      transition: width 0.3s ease;
     }
     .story-progress-fill.active {
       width: 100%;
@@ -932,12 +943,13 @@
 
     .status-options {
       display: flex;
+      flex-wrap: wrap;
       gap: 4px;
       flex: 1;
     }
 
     .status-option {
-      flex: 1;
+      flex: 1 1 64px;
       padding: 6px 6px;
       border: 1px solid #c8d8e8;
       border-radius: 4px;

@@ -10,10 +10,12 @@
         if (sb) { sb.classList.remove('visible'); sb.style.display = 'none'; }
         return;
       }
-      let st = c.isSaved ? 'Заметки' : (c.isGroup ? 'Group' : (c.status === 'court' ? 'In Court' : translations[currentLang].online));
+      const showPresence = !c.isGroup && !c.isSaved;
+      let st = c.isSaved ? 'Заметки' : (c.isGroup ? 'Группа' : getStatusText(c.status, true));
       let ah = renderAvatar(c.avatar);
+      const headerDot = showPresence ? getPresenceDotHtml(c.status, true) : '';
 
-      chatTitleEl.innerHTML = `<div class="contact-avatar-container" style="width:28px;height:28px;font-size:16px;cursor:pointer;" onclick="event.stopPropagation(); openFullProfile('${c.id}')" title="Открыть профиль">${ah}</div><span style="cursor:pointer;" onclick="toggleContactProfile(event)">${c.name}</span> <span>[${st}]</span>`;
+      chatTitleEl.innerHTML = `<div class="contact-avatar-wrap chat-header-avatar-wrap" style="cursor:pointer;" onclick="event.stopPropagation(); openFullProfile('${c.id}')" title="Открыть профиль"><div class="contact-avatar-container" style="width:28px;height:28px;font-size:16px;">${ah}</div>${headerDot}</div><span style="cursor:pointer;" onclick="toggleContactProfile(event)">${c.name}</span> <span class="chat-status-label">[${st}]</span>`;
 
       viewContactProfileBtn.style.display = 'flex';
       if (callBtn) callBtn.style.display = c.isSaved ? 'none' : 'flex';
@@ -50,6 +52,9 @@
       const wasNearBottom = !sameChat ||
         (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 140);
 
+      // Если собеседник «невидимка», он не показывает, прочитаны ли его
+      // сообщения/наши сообщения: скрываем двойную галочку прочтения.
+      const peerInvisible = !c.isGroup && c.status === 'invisible';
       messagesEl.innerHTML = '';
       if (threads[activeId]) threads[activeId].forEach(m => {
         const div = document.createElement('div');
@@ -138,7 +143,11 @@
         // NEW: Read status for my messages
         let readIcon = '';
         if (m.who === 'me') {
-          readIcon = m.read ? `<span class="read-status read" title="Прочитано">${ic('checkDouble')}</span>` : `<span class="read-status unread" title="Отправлено">${ic('check')}</span>`;
+          if (peerInvisible) {
+            readIcon = `<span class="read-status unread read-hidden" title="Отправлено">${ic('check')}</span>`;
+          } else {
+            readIcon = m.read ? `<span class="read-status read" title="Прочитано">${ic('checkDouble')}</span>` : `<span class="read-status unread" title="Отправлено">${ic('check')}</span>`;
+          }
         }
 
         const editedMark = m.editedAt ? ' <span class="edited-mark" title="Изменено">изм.</span>' : '';

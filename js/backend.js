@@ -940,6 +940,9 @@ window.liveBackend = (function () {
   async function markRead(contact) {
     if (!isReady() || !contact || !contact.conversationId) return;
     contact.messagesRead = true;
+    // В режиме «Невидимка» не сообщаем собеседнику, что его сообщения
+    // прочитаны: не выставляем read=true в базе.
+    if (typeof myProfile !== 'undefined' && myProfile && myProfile.status === 'invisible') return;
     const { error } = await client.from('messages').update({ read: true })
       .eq('conversation_id', contact.conversationId).neq('sender_id', uid());
     if (error) console.warn('markRead', error);

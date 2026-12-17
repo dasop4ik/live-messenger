@@ -134,7 +134,14 @@
             ensureBotExists();
             await liveBackend.afterLogin();
             showAuthedUI();
-            liveBackend.updateProfile({status: selectedLoginStatus});
+            liveBackend.updateProfile({status: selectedLoginStatus}).then(res => {
+              if (res && res.ok && res.profile) {
+                liveBackend.applyProfile(res.profile);
+                if (typeof updateProfileDisplay === 'function') updateProfileDisplay();
+                if (typeof renderContacts === 'function') renderContacts();
+                if (typeof renderChat === 'function') renderChat();
+              }
+            }).catch(() => { });
             playConnectSound();
             return;
           }

@@ -10,7 +10,7 @@
     }
     function updateProfileDisplay() {
       const ac = document.getElementById('my-avatar-display');
-      if (ac) ac.innerHTML = `${renderAvatar(myProfile.avatar)}<div class="my-status-dot ${myProfile.status}" id="my-status-dot" onclick="toggleStatusMenu(event)" title="Change status"></div>`;
+      if (ac) ac.innerHTML = `${renderAvatar(myProfile.avatar)}<div class="my-status-dot ${myProfile.status}" id="my-status-dot" onclick="toggleStatusMenu(event)" title="${getStatusText(myProfile.status)}"></div>`;
       const accPhone = document.getElementById('tg-acc-phone');
       if (accPhone) accPhone.textContent = myProfile.phone;
       const accUser = document.getElementById('tg-acc-username');
@@ -19,6 +19,8 @@
       if (myStory) myStory.innerHTML = renderAvatar(myProfile.avatar);
       const viewStatus = document.getElementById('view-status');
       if (viewStatus && typeof getStatusText === 'function') viewStatus.textContent = getStatusText(myProfile.status);
+      const moodEl = document.getElementById('display-my-mood');
+      if (moodEl && typeof getStatusText === 'function') moodEl.textContent = getStatusText(myProfile.status);
     }
 
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -41,7 +43,7 @@
       playClick(); myProfile.status = status;
       liveBackend.updateProfile({status: status});
       const dot = document.getElementById('my-status-dot');
-      if (dot) {dot.className = `my-status-dot ${status}`; void dot.offsetWidth; dot.classList.add('pop'); setTimeout(() => dot.classList.remove('pop'), 500);}
+      if (dot) {dot.className = `my-status-dot ${status}`; dot.title = getStatusText(status); void dot.offsetWidth; dot.classList.add('pop'); setTimeout(() => dot.classList.remove('pop'), 500);}
       document.getElementById('display-my-mood').textContent = getStatusText(status);
       const viewStatus = document.getElementById('view-status');
       if (viewStatus) viewStatus.textContent = getStatusText(status);

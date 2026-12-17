@@ -143,7 +143,7 @@
         document.getElementById('cp-username').textContent = c.username ? '@' + c.username : 'не указан';
         document.getElementById('cp-phone').parentElement.style.display = 'block';
         document.getElementById('cp-username').parentElement.style.display = 'block';
-        document.getElementById('cp-status').textContent = getStatusText(c.status);
+        document.getElementById('cp-status').textContent = c.isSaved ? 'Заметки' : getStatusText(c.status, true);
         document.getElementById('cp-status').parentElement.style.display = 'block';
         document.getElementById('cp-bio-container').style.display = 'block';
         document.getElementById('cp-bio').textContent = c.bio || 'Hidden.';

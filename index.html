@@ -6,13 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Live Messenger</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='bubble-grad' x1='0%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2366ccff'/%3E%3Cstop offset='100%25' stop-color='%230066ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M 50 15 C 20 15 10 35 10 50 C 10 65 20 75 30 75 L 25 90 L 45 75 C 50 76 80 75 90 50 C 95 35 80 15 50 15 Z' fill='url(%23bubble-grad)' stroke='%230044cc' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M 20 50 L 35 50 L 45 30 L 55 70 L 65 45 L 80 45' fill='none' stroke='%23fff' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/base.css?v=20261216-2">
-  <link rel="stylesheet" href="css/animations.css?v=20261216-2">
-  <link rel="stylesheet" href="css/layout.css?v=20261216-2">
-  <link rel="stylesheet" href="css/components.css?v=20261216-2">
-  <link rel="stylesheet" href="css/modals.css?v=20261216-2">
-  <link rel="stylesheet" href="css/viewer.css?v=20261216-2">
-  <link rel="stylesheet" href="css/responsive.css?v=20261216-2">
+  <link rel="stylesheet" href="css/base.css?v=20261216-3">
+  <link rel="stylesheet" href="css/animations.css?v=20261216-3">
+  <link rel="stylesheet" href="css/layout.css?v=20261216-3">
+  <link rel="stylesheet" href="css/components.css?v=20261216-3">
+  <link rel="stylesheet" href="css/modals.css?v=20261216-3">
+  <link rel="stylesheet" href="css/viewer.css?v=20261216-3">
+  <link rel="stylesheet" href="css/responsive.css?v=20261216-3">
 </head>
 
 <body>
@@ -65,6 +65,9 @@
             </div>
             <div class="status-option" data-status="busy" onclick="selectLoginStatus('busy', this)">
               <span class="status-dot busy"></span>Занят
+            </div>
+            <div class="status-option" data-status="invisible" onclick="selectLoginStatus('invisible', this)">
+              <span class="status-dot invisible"></span>Невидимка
             </div>
           </div>
         </div>
@@ -209,6 +212,7 @@
                 месте</span></div>
             <div onclick="setMyStatus('busy')"><span class="status-dot busy"></span> <span data-i18n="busy">Занят</span>
             </div>
+            <div onclick="setMyStatus('invisible')"><span class="status-dot invisible"></span> <span data-i18n="invisible">Невидимка</span></div>
           </div>
           <div class="info-cloud-popup popup" id="archive-popup" style="top: 70px; left: 15px; width: 300px; max-height: 400px; flex-direction: column;">
             <h3 style="margin-bottom: 10px; display:flex; align-items:center; gap:5px;"><span class="inline-ico" data-icon="folder"></span> Архив <button class="edit-btn icon-only" onclick="toggleArchive(event)" title="Закрыть"><span data-icon="close"></span></button></h3>
@@ -233,6 +237,7 @@
                   <option value="online" data-i18n="online">В сети</option>
                   <option value="away" data-i18n="away">Нет на месте</option>
                   <option value="busy" data-i18n="busy">Занят</option>
+                  <option value="invisible" data-i18n="invisible">Невидимка</option>
                 </select></p>
               <p><b data-i18n="bio">О себе:</b><br><textarea class="edit-input" id="edit-bio" rows="2"></textarea></p>
               <button class="edit-btn"
@@ -289,9 +294,10 @@
           <button class="icon-only" onclick="closeChatSearch()" title="Закрыть поиск" aria-label="Закрыть поиск"><span data-icon="close"></span></button>
         </div>
         <div class="stories-bar" id="stories-bar">
-          <div class="story-item my-story" onclick="openAddStoryModal()">
+          <div class="story-item my-story" onclick="openMyStoryOrAdd()" title="Моя история">
             <div class="story-avatar" id="my-story-avatar"></div>
             <div class="story-name" data-i18n="my_story">Моя история</div>
+            <span class="my-story-add" onclick="event.stopPropagation(); openAddStoryModal()" title="Добавить историю" aria-label="Добавить историю"><span data-icon="plus"></span></span>
           </div>
         </div>
 
@@ -956,8 +962,13 @@
       <div class="story-viewer-header">
         <div class="story-viewer-avatar" id="story-viewer-avatar"></div>
         <span id="story-viewer-name">Имя</span>
+        <span class="story-viewer-time" id="story-viewer-time"></span>
       </div>
-      <button class="story-viewer-close" onclick="closeStoryViewer()"><span data-icon="close"></span></button>
+      <button class="story-viewer-close" onclick="closeStoryViewer()" aria-label="Закрыть историю"><span data-icon="close"></span></button>
+      <div class="story-reply-bar" id="story-reply-bar">
+        <input type="text" id="story-reply-input" placeholder="Ответить на историю…" autocomplete="off" maxlength="500">
+        <button type="button" onclick="sendStoryReply()" title="Отправить ответ" aria-label="Отправить ответ"><span data-icon="send"></span></button>
+      </div>
     </div>
     <div class="call-overlay" id="call-overlay">
       <div class="record-indicator" id="record-indicator">
@@ -1038,30 +1049,30 @@
 
 
   <!-- Supabase client (vendored) -->
-  <script src="js/vendor/supabase.js?v=20261216-2"></script>
+  <script src="js/vendor/supabase.js?v=20261216-3"></script>
 
   <!-- App configuration and data layer -->
-  <script src="js/config.js?v=20261216-2"></script>
-  <script src="js/icons.js?v=20261216-2"></script>
-  <script src="js/backend.js?v=20261216-2"></script>
+  <script src="js/config.js?v=20261216-3"></script>
+  <script src="js/icons.js?v=20261216-3"></script>
+  <script src="js/backend.js?v=20261216-3"></script>
 
   <!-- Localization and shared state -->
-  <script src="js/i18n.js?v=20261216-2"></script>
-  <script src="js/state.js?v=20261216-2"></script>
+  <script src="js/i18n.js?v=20261216-3"></script>
+  <script src="js/state.js?v=20261216-3"></script>
 
   <!-- Features -->
-  <script src="js/auth.js?v=20261216-2"></script>
-  <script src="js/profile.js?v=20261216-2"></script>
-  <script src="js/stories.js?v=20261216-2"></script>
-  <script src="js/media.js?v=20261216-2"></script>
-  <script src="js/contacts.js?v=20261216-2"></script>
-  <script src="js/chat.js?v=20261216-2"></script>
-  <script src="js/features.js?v=20261216-2"></script>
-  <script src="js/calls.js?v=20261216-2"></script>
-  <script src="js/modals.js?v=20261216-2"></script>
-  <script src="js/profile-settings.js?v=20261216-2"></script>
-  <script src="js/groups.js?v=20261216-2"></script>
-  <script src="js/app.js?v=20261216-2"></script>
+  <script src="js/auth.js?v=20261216-3"></script>
+  <script src="js/profile.js?v=20261216-3"></script>
+  <script src="js/stories.js?v=20261216-3"></script>
+  <script src="js/media.js?v=20261216-3"></script>
+  <script src="js/contacts.js?v=20261216-3"></script>
+  <script src="js/chat.js?v=20261216-3"></script>
+  <script src="js/features.js?v=20261216-3"></script>
+  <script src="js/calls.js?v=20261216-3"></script>
+  <script src="js/modals.js?v=20261216-3"></script>
+  <script src="js/profile-settings.js?v=20261216-3"></script>
+  <script src="js/groups.js?v=20261216-3"></script>
+  <script src="js/app.js?v=20261216-3"></script>
 </body>
 
 </html>
