@@ -423,13 +423,21 @@
 
   .select-toolbar {
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 4px 10px;
     padding: 6px 8px;
   }
 
   .select-toolbar button {
-    padding: 6px 9px;
-    font-size: 11px;
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+
+  .select-toolbar .st-actions {
+    gap: 12px;
+  }
+
+  .select-toolbar .st-count {
+    font-size: 12px;
   }
 
   /* ---------- Всплывающие профили ---------- */
@@ -846,5 +854,23 @@
   .chat-folder {
     padding: 6px 2px;
     font-size: 10px;
+  }
+
+  .select-toolbar {
+    gap: 4px 6px;
+    padding: 6px 6px;
+  }
+
+  .select-toolbar button {
+    padding: 6px 2px;
+    font-size: 11px;
+  }
+
+  .select-toolbar .st-actions {
+    gap: 8px;
+  }
+
+  .select-toolbar .st-count {
+    font-size: 11px;
   }
 }

@@ -37,10 +37,14 @@
       playClick();
     }
 
+    // Метка недавнего открытия меню: после долгого нажатия браузер
+    // синтезирует click по сообщению, и он не должен сразу закрывать меню.
+    let contextMenuOpenedAt = 0;
+
     document.addEventListener('click', (e) => {
       if (!attachmentMenu.contains(e.target) && !e.target.closest('#paperclipBtn')) closeAttachmentMenu();
       if (!emojiPicker.contains(e.target) && !e.target.closest('#emojiBtn')) emojiPicker.classList.remove('active');
-      if (!contextMenu.contains(e.target)) contextMenu.classList.remove('active');
+      if (!contextMenu.contains(e.target) && Date.now() - contextMenuOpenedAt > 400) contextMenu.classList.remove('active');
     });
     function closeAttachmentMenu() {attachmentMenu.classList.remove('active');}
 
@@ -403,17 +407,19 @@
     }
 
     // === КОНТЕКСТНОЕ МЕНЮ ===
-    // === КОНТЕКСТНОЕ МЕНЮ ===
-    messagesEl.addEventListener('dblclick', (e) => {
-      const msgEl = e.target.closest('.msg'); if (!msgEl) return;
-      window.getSelection().removeAllRanges();
+    // Открывает меню действий для сообщения и держит его целиком в пределах
+    // экрана: у нижнего края меню раскрывается вверх, у правого — сдвигается влево.
+    function openMessageContextMenu(msgEl, x, y) {
+      if (!msgEl) return;
       const msgId = msgEl.dataset.id;
-      const c = contacts.find(x => x.id === activeId); if (!c) return;
-      contextTargetMsg = threads[activeId].find(m => m.id === msgId); if (!contextTargetMsg) return;
+      const c = contacts.find(ct => ct.id === activeId); if (!c) return;
+      const found = (threads[activeId] || []).find(m => m.id === msgId); if (!found) return;
+      contextTargetMsg = found;
 
       // Update Pin button text
       const isPinned = pinnedMessages[activeId] === contextTargetMsg.id;
-      document.getElementById('pinMenuText').textContent = isPinned ? 'Открепить' : 'Закрепить';
+      const pinText = document.getElementById('pinMenuText');
+      if (pinText) pinText.textContent = isPinned ? 'Открепить' : 'Закрепить';
 
       // Редактировать можно только свои текстовые сообщения.
       const editBtn = document.getElementById('editMenuBtn');
@@ -428,11 +434,39 @@
         copyBtn.style.display = canCopy ? 'flex' : 'none';
       }
 
-      let leftPos = e.clientX - 200;
-      if (leftPos < 10) leftPos = 10;
-      contextMenu.style.left = leftPos + 'px';
-      contextMenu.style.top = e.clientY + 'px';
+      // Сначала показываем меню, чтобы знать его реальные размеры,
+      // затем ставим так, чтобы оно полностью помещалось на экране.
+      contextMenu.style.left = '8px';
+      contextMenu.style.top = '8px';
       contextMenu.classList.add('active');
+      contextMenuOpenedAt = Date.now();
+      const rect = contextMenu.getBoundingClientRect();
+      const margin = 10;
+      let leftPos = x - 200;
+      let topPos = y;
+      if (leftPos + rect.width > window.innerWidth - margin) leftPos = window.innerWidth - rect.width - margin;
+      if (leftPos < margin) leftPos = margin;
+      if (topPos + rect.height > window.innerHeight - margin) topPos = y - rect.height - 10;
+      if (topPos < margin) topPos = margin;
+      contextMenu.style.left = leftPos + 'px';
+      contextMenu.style.top = topPos + 'px';
+    }
+
+    function openContextMenuFromEvent(e, msgEl) {
+      window.getSelection().removeAllRanges();
+      openMessageContextMenu(msgEl, e.clientX, e.clientY);
+    }
+
+    messagesEl.addEventListener('dblclick', (e) => {
+      const msgEl = e.target.closest('.msg'); if (!msgEl) return;
+      openContextMenuFromEvent(e, msgEl);
+    });
+
+    // Правая кнопка мыши открывает то же меню, как в Telegram.
+    messagesEl.addEventListener('contextmenu', (e) => {
+      const msgEl = e.target.closest('.msg'); if (!msgEl) return;
+      e.preventDefault();
+      openContextMenuFromEvent(e, msgEl);
     });
 
     function addReaction(emoji) {
@@ -604,8 +638,13 @@
     (function initMessageSwipeReply() {
       if (!messagesEl) return;
       let swipe = null;
+      let longPressTimer = null;
       const SWIPE_TRIGGER = 56;
       const SWIPE_MAX_SHIFT = 64;
+
+      const clearLongPress = () => {
+        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+      };
 
       const resetSwipeEl = (s, animate) => {
         if (!s || !s.el) return;
@@ -615,12 +654,27 @@
       };
 
       messagesEl.addEventListener('touchstart', e => {
+        clearLongPress();
         if (e.touches.length !== 1 || isSelectMode) { swipe = null; return; }
         const target = e.target;
         if (target.closest('a, button, input, textarea, select, video, audio, .voice-message, .story-reply-bar')) { swipe = null; return; }
         const msgEl = target.closest('.msg');
         if (!msgEl) { swipe = null; return; }
-        swipe = { el: msgEl, id: msgEl.dataset.id, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, dy: 0, active: false };
+        const startX = e.touches[0].clientX;
+        const startY = e.touches[0].clientY;
+        swipe = { el: msgEl, id: msgEl.dataset.id, x: startX, y: startY, dx: 0, dy: 0, active: false };
+
+        // Долгое нажатие по сообщению открывает меню действий, как в Telegram.
+        clearLongPress();
+        longPressTimer = setTimeout(() => {
+          longPressTimer = null;
+          if (!swipe || swipe.active) return;
+          if (Math.abs(swipe.dx) > 8 || Math.abs(swipe.dy) > 8) return;
+          const el = swipe.el;
+          swipe = null;
+          try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { }
+          openMessageContextMenu(el, startX, startY);
+        }, 480);
       }, { passive: true });
 
       messagesEl.addEventListener('touchmove', e => {
@@ -629,6 +683,7 @@
         const dx = t.clientX - swipe.x;
         const dy = t.clientY - swipe.y;
         swipe.dx = dx; swipe.dy = dy;
+        if (longPressTimer && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) clearLongPress();
         if (!swipe.active) {
           // Ждём явного горизонтального свайпа вправо, чтобы не мешать прокрутке.
           if (dx > 8 && Math.abs(dx) > Math.abs(dy) * 1.3) {
@@ -650,6 +705,7 @@
       }, { passive: true });
 
       const finishSwipe = (e, cancelled) => {
+        clearLongPress();
         if (!swipe) return;
         const s = swipe; swipe = null;
         s.el.classList.remove('swiping-reply');
