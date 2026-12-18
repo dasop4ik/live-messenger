@@ -43,6 +43,7 @@
       ensureBotExists();
       if (typeof ensureSavedContact === 'function') ensureSavedContact();
       if (typeof initCallSignaling === 'function') initCallSignaling();
+      if (typeof startPresenceHeartbeat === 'function') startPresenceHeartbeat();
       updateProfileDisplay(); renderStories(); renderContacts(); renderChat();
 
       const dot = document.getElementById('my-status-dot');
@@ -461,6 +462,7 @@
       if (!ok) return;
       playClick(); isLoggedIn = false; closeModal('modal-settings');
       document.body.classList.remove('mobile-chat-open');
+      if (typeof stopPresenceHeartbeat === 'function') stopPresenceHeartbeat();
       if (typeof cleanupCalls === 'function') cleanupCalls();
       if (liveBackend.isConfigured()) await liveBackend.signOut();
       myProfile.id = undefined;
@@ -487,6 +489,8 @@
       unreadCounts = {};
       mutedContacts.clear();
       blockedContacts.clear();
+      archivedContacts.clear();
+      if (typeof hiddenMessages !== 'undefined' && hiddenMessages) hiddenMessages.clear();
       pinnedMessages = {};
       drafts = {};
       if (typeof inputEl !== 'undefined') inputEl.value = '';

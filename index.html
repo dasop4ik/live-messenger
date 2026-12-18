@@ -6,13 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Live Messenger</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='bubble-grad' x1='0%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2366ccff'/%3E%3Cstop offset='100%25' stop-color='%230066ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M 50 15 C 20 15 10 35 10 50 C 10 65 20 75 30 75 L 25 90 L 45 75 C 50 76 80 75 90 50 C 95 35 80 15 50 15 Z' fill='url(%23bubble-grad)' stroke='%230044cc' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M 20 50 L 35 50 L 45 30 L 55 70 L 65 45 L 80 45' fill='none' stroke='%23fff' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/base.css?v=20261217-3">
-  <link rel="stylesheet" href="css/animations.css?v=20261217-3">
-  <link rel="stylesheet" href="css/layout.css?v=20261217-3">
-  <link rel="stylesheet" href="css/components.css?v=20261217-3">
-  <link rel="stylesheet" href="css/modals.css?v=20261217-3">
-  <link rel="stylesheet" href="css/viewer.css?v=20261217-3">
-  <link rel="stylesheet" href="css/responsive.css?v=20261217-3">
+  <link rel="stylesheet" href="css/base.css?v=20261218-1">
+  <link rel="stylesheet" href="css/animations.css?v=20261218-1">
+  <link rel="stylesheet" href="css/layout.css?v=20261218-1">
+  <link rel="stylesheet" href="css/components.css?v=20261218-1">
+  <link rel="stylesheet" href="css/modals.css?v=20261218-1">
+  <link rel="stylesheet" href="css/viewer.css?v=20261218-1">
+  <link rel="stylesheet" href="css/responsive.css?v=20261218-1">
 </head>
 
 <body>
@@ -210,6 +210,8 @@
               <p><b>Username:</b> <span id="view-username">@user1</span></p>
               <p><b data-i18n="phone">Телефон:</b> <span id="view-phone">+7 (000) 000-00-00</span></p>
               <p><b data-i18n="status">Статус:</b> <span id="view-status">В сети</span></p>
+              <p><b>Свой статус:</b> <span id="view-custom-status">—</span></p>
+              <p><b>День рождения:</b> <span id="view-birthday">—</span></p>
               <p><b data-i18n="bio">О себе:</b> <span id="view-bio" data-i18n="welcome">Добро пожаловать в
                   мессенджер!</span></p>
             </div>
@@ -224,6 +226,8 @@
                   <option value="busy" data-i18n="busy">Занят</option>
                   <option value="invisible" data-i18n="invisible">Невидимка</option>
                 </select></p>
+              <p><b>Свой статус:</b><br><input type="text" class="edit-input" id="edit-custom-status" maxlength="70" placeholder="Например: на работе, в отпуске…"></p>
+              <p><b>День рождения:</b><br><input type="date" class="edit-input" id="edit-birthday"></p>
               <p><b data-i18n="bio">О себе:</b><br><textarea class="edit-input" id="edit-bio" rows="2"></textarea></p>
               <button class="edit-btn"
                 style="background:rgba(0,150,0,.2); border-color:rgba(0,150,0,.4); width:100%; margin-top:5px;"
@@ -234,6 +238,7 @@
         <div class="action-bar">
           <button onclick="openModal('modal-add-contact')"><span data-icon="userPlus"></span> <span data-i18n="add_contact">Контакт</span></button>
           <button onclick="openModal('modal-add-group')"><span data-icon="users"></span> <span data-i18n="add_group">Группа</span></button>
+          <button onclick="openChannelModal()"><span data-icon="megaphone"></span> <span>Канал</span></button>
         </div>
         <div class="search-box">
           <input type="text" placeholder="Глобальный поиск (имя, номер)..." id="search-input"
@@ -243,6 +248,7 @@
           <button class="chat-folder active" data-folder="all" onclick="setChatFolder('all', this)">Все</button>
           <button class="chat-folder" data-folder="private" onclick="setChatFolder('private', this)">Личные</button>
           <button class="chat-folder" data-folder="groups" onclick="setChatFolder('groups', this)">Группы</button>
+          <button class="chat-folder" data-folder="channels" onclick="setChatFolder('channels', this)">Каналы</button>
           <button class="chat-folder" data-folder="unread" onclick="setChatFolder('unread', this)">Непрочитанные</button>
           <button class="chat-folder" data-folder="archive" onclick="setChatFolder('archive', this)">Архив</button>
         </div>
@@ -310,8 +316,10 @@
             <p><b data-i18n="phone">Телефон:</b> <span id="cp-phone">-</span></p>
             <p><b>Username:</b> <span id="cp-username">-</span></p>
             <p><b data-i18n="status">Статус:</b> <span id="cp-status">-</span></p>
+            <p id="cp-custom-container"><b>Свой статус:</b> <span id="cp-custom">—</span></p>
+            <p id="cp-birthday-container"><b>День рождения:</b> <span id="cp-birthday">—</span></p>
             <p id="cp-bio-container"><b data-i18n="bio">О себе:</b> <span id="cp-bio">-</span></p>
-            <p id="cp-members-container" style="display:none;"><b data-i18n="members">Участники:</b></p>
+            <p id="cp-members-container" style="display:none;"><b id="cp-members-label" data-i18n="members">Участники:</b></p>
             <div id="cp-members-list"
               style="margin-top:5px; max-height:150px; overflow-y:auto; border:1px solid var(--border-dark); border-radius:4px;">
             </div>
@@ -325,6 +333,9 @@
                 Заблокировать</button>
             </div>
           <button class="edit-btn" id="archive-contact-btn" onclick="toggleArchiveContact()" style="width:100%; margin-top:5px; padding:6px; font-size:11px; background:rgba(74,144,226,.1); border-color:rgba(74,144,226,.3); color:#4a90e2;"><span data-icon="folder"></span> В архив</button>
+          <button class="edit-btn" id="clear-history-btn" onclick="clearChatHistory()" style="width:100%; margin-top:5px; padding:6px; font-size:11px; background:rgba(255,150,0,.1); border-color:rgba(255,150,0,.3); color:#e07b00;"><span data-icon="trash"></span> Очистить историю</button>
+          <button class="edit-btn" id="channel-edit-btn" onclick="openEditChannel()" style="display:none; width:100%; margin-top:5px; padding:6px; font-size:11px; background:rgba(74,144,226,.1); border-color:rgba(74,144,226,.3); color:#4a90e2;"><span data-icon="edit"></span> Изменить канал</button>
+          <button class="edit-btn" id="channel-leave-btn" onclick="leaveOrDeleteChannel()" style="display:none; width:100%; margin-top:5px; padding:6px; font-size:11px; background:rgba(255,0,0,.1); border-color:rgba(255,0,0,.3); color:#c00;"><span data-icon="logout"></span> Покинуть канал</button>
           </div>
           <div id="contact-edit-mode" style="display:none;">
             <div class="avatar-edit-area"><button class="edit-btn" onclick="triggerFileUpload('contact')"><span data-icon="camera"></span> <span data-i18n="change_photo">Сменить фото</span></button></div>
@@ -409,12 +420,6 @@
             </button>
           </div>
 
-          <!-- Blocked Notice -->
-          <div id="blockedNotice"
-            style="display:none; text-align:center; padding:10px; color:#e53935; font-weight:bold;">
-            <span class="inline-ico" data-icon="ban"></span> Вы заблокировали этого пользователя. Разблокируйте в профиле, чтобы писать.
-          </div>
-
           <div class="attachment-menu" id="attachmentMenu">
             <div class="attachment-menu-item" onclick="triggerMediaUpload()">
               <span class="icon">
@@ -479,6 +484,14 @@
             <div class="emoji-btn" onclick="insertEmoji('🤩')">🤩</div>
             <div class="emoji-btn" onclick="insertEmoji('😴')">😴</div>
           </div>
+        </div>
+
+        <!-- Заглушки вместо поля ввода: блокировка и канал только для чтения -->
+        <div id="blockedNotice" class="chat-notice chat-notice-danger" style="display:none;">
+          <span class="inline-ico" data-icon="ban"></span> Вы заблокировали этого пользователя. Разблокируйте его в профиле или в настройках, чтобы продолжить общение.
+        </div>
+        <div id="channelNotice" class="chat-notice" style="display:none;">
+          <span class="inline-ico" data-icon="megaphone"></span> Только администраторы канала могут публиковать сообщения.
         </div>
       </div>
     </div>
@@ -676,6 +689,34 @@
       </div>
     </div>
 
+    <!-- Каналы: создание/редактирование и поиск публичных каналов -->
+    <div class="modal-overlay" id="modal-add-channel" onclick="if (event.target === this) closeModal('modal-add-channel')">
+      <div class="modal-window channel-modal-window">
+        <div class="modal-header"><span id="channel-modal-title" style="display:inline-flex;align-items:center;gap:6px;"><span data-icon="megaphone"></span> Новый канал</span></div>
+        <div class="modal-body">
+          <label>Название канала:</label>
+          <input type="text" id="new-channel-name" maxlength="80" placeholder="Например: Новости Live Messenger">
+          <label>Username канала (необязательно):</label>
+          <input type="text" id="new-channel-username" maxlength="32" placeholder="@my_channel">
+          <label>Описание:</label>
+          <textarea id="new-channel-description" class="edit-input" rows="2" maxlength="255" placeholder="О чём этот канал" style="width:100%; box-sizing:border-box; font-family:inherit;"></textarea>
+          <label class="channel-public-row"><input type="checkbox" id="new-channel-public" checked> Публичный канал (доступен в поиске всем)</label>
+          <div class="login-error" id="add-channel-error"></div>
+          <div class="channel-modal-footer">
+            <button onclick="closeModal('modal-add-channel')" data-i18n="cancel">Отмена</button>
+            <button class="primary" id="channel-submit-btn" onclick="submitChannelModal()">Создать канал</button>
+          </div>
+          <div id="channel-search-section">
+            <div class="channel-search-title"><span class="inline-ico" data-icon="search"></span> Найти публичный канал</div>
+            <div class="channel-search-row">
+              <input type="text" id="channel-search-input" placeholder="Название или @username" autocomplete="off" oninput="searchChannelsUI()">
+            </div>
+            <div id="channel-search-results" class="channel-search-results"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="modal-overlay" id="modal-settings">
       <div class="modal-window settings-window">
         <div class="modal-header"><span style="display:inline-flex;align-items:center;gap:6px;"><span data-icon="settings"></span> <span data-i18n="settings">Настройки</span></span> <button class="edit-btn icon-only"
@@ -764,6 +805,20 @@
                   <div class="tg-row-desc" id="tg-acc-username">@user1</div>
                 </div>
               </div>
+              <div class="tg-row" onclick="toggleCloud(event)">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">Свой статус</div>
+                  <div class="tg-row-desc" id="tg-acc-custom">—</div>
+                </div>
+                <div class="tg-row-value">›</div>
+              </div>
+              <div class="tg-row" onclick="toggleCloud(event)">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">День рождения</div>
+                  <div class="tg-row-desc" id="tg-acc-birthday">—</div>
+                </div>
+                <div class="tg-row-value">›</div>
+              </div>
             </div>
           </div>
           <div class="settings-main" id="tab-privacy">
@@ -788,6 +843,36 @@
                   <option value="nobody" data-i18n="nobody">Никто</option>
                 </select>
               </div>
+              <div class="tg-row">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">Кто видит время захода</div>
+                  <div class="tg-row-desc">«Был(а) в сети» и «отошёл» для других пользователей</div>
+                </div>
+                <select class="tg-select" id="privacy-last-seen" onchange="savePrivacySettings()">
+                  <option value="all">Все</option>
+                  <option value="contacts">Контакты</option>
+                  <option value="nobody">Никто</option>
+                </select>
+              </div>
+              <div class="tg-row">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">Кто может писать мне</div>
+                  <div class="tg-row-desc">Входящие личные сообщения</div>
+                </div>
+                <select class="tg-select" id="privacy-messages" onchange="savePrivacySettings()">
+                  <option value="all">Все</option>
+                  <option value="contacts">Только контакты</option>
+                </select>
+              </div>
+            </div>
+            <div class="tg-section">
+              <div class="tg-row">
+                <div class="tg-row-info">
+                  <div class="tg-row-title"><span class="inline-ico" data-icon="ban"></span> Заблокированные пользователи</div>
+                  <div class="tg-row-desc">Заблокированные не могут писать вам и звонить. Разблокируйте, чтобы вернуть общение.</div>
+                </div>
+              </div>
+              <div id="blocked-users-list" class="blocked-users-list"></div>
             </div>
           </div>
           <div class="settings-main" id="tab-notifications">
@@ -803,6 +888,28 @@
                   <div class="tg-row-title" data-i18n="message_preview">Показывать текст сообщения</div>
                 </div><label class="toggle-switch"><input type="checkbox" id="notif-preview" checked
                     onchange="saveNotificationSettings()"><span class="toggle-slider"></span></label>
+              </div>
+              <div class="tg-row">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">Звук уведомлений</div>
+                  <div class="tg-row-desc">Проигрывать звук при новом сообщении</div>
+                </div><label class="toggle-switch"><input type="checkbox" id="notif-sound" checked
+                    onchange="toggleAppSetting('notifSound', this.checked)"><span class="toggle-slider"></span></label>
+              </div>
+              <div class="tg-row">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">Вибрация</div>
+                  <div class="tg-row-desc">Короткая вибрация на телефоне при новом сообщении</div>
+                </div><label class="toggle-switch"><input type="checkbox" id="notif-vibration" checked
+                    onchange="toggleAppSetting('notifVibration', this.checked)"><span class="toggle-slider"></span></label>
+              </div>
+            </div>
+            <div class="tg-section">
+              <div class="tg-row">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">Тихие чаты</div>
+                  <div class="tg-row-desc">Заглушённые чаты не издают звук и не показывают счётчик уведомлений. Заглушить чат можно в его профиле.</div>
+                </div>
               </div>
             </div>
           </div>
@@ -830,6 +937,29 @@
                   <option value="14px" selected>14px</option>
                   <option value="16px">16px</option>
                 </select>
+              </div>
+            </div>
+            <div class="tg-section">
+              <div class="tg-row">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">Отправка по Enter</div>
+                  <div class="tg-row-desc">Если выключено, сообщение отправляется по Ctrl+Enter</div>
+                </div><label class="toggle-switch"><input type="checkbox" id="setting-enter-send" checked
+                    onchange="toggleAppSetting('enterToSend', this.checked)"><span class="toggle-slider"></span></label>
+              </div>
+              <div class="tg-row">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">Отчёты о прочтении</div>
+                  <div class="tg-row-desc">Сообщать собеседникам, что вы прочитали сообщение</div>
+                </div><label class="toggle-switch"><input type="checkbox" id="setting-read-receipts" checked
+                    onchange="toggleAppSetting('readReceipts', this.checked)"><span class="toggle-slider"></span></label>
+              </div>
+              <div class="tg-row">
+                <div class="tg-row-info">
+                  <div class="tg-row-title">Анимации интерфейса</div>
+                  <div class="tg-row-desc">Плавные переходы и эффекты. Выключите для слабых устройств</div>
+                </div><label class="toggle-switch"><input type="checkbox" id="setting-animations" checked
+                    onchange="toggleAppSetting('animations', this.checked)"><span class="toggle-slider"></span></label>
               </div>
             </div>
           </div>
@@ -1042,31 +1172,32 @@
 
 
   <!-- Supabase client (vendored) -->
-  <script src="js/vendor/supabase.js?v=20261217-3"></script>
+  <script src="js/vendor/supabase.js?v=20261218-1"></script>
 
   <!-- App configuration and data layer -->
-  <script src="js/config.js?v=20261217-3"></script>
-  <script src="js/icons.js?v=20261217-3"></script>
-  <script src="js/backend.js?v=20261217-3"></script>
+  <script src="js/config.js?v=20261218-1"></script>
+  <script src="js/icons.js?v=20261218-1"></script>
+  <script src="js/backend.js?v=20261218-1"></script>
 
   <!-- Localization and shared state -->
-  <script src="js/i18n.js?v=20261217-3"></script>
-  <script src="js/state.js?v=20261217-3"></script>
+  <script src="js/i18n.js?v=20261218-1"></script>
+  <script src="js/state.js?v=20261218-1"></script>
 
   <!-- Features -->
-  <script src="js/auth.js?v=20261217-3"></script>
-  <script src="js/toast.js?v=20261217-3"></script>
-  <script src="js/profile.js?v=20261217-3"></script>
-  <script src="js/stories.js?v=20261217-3"></script>
-  <script src="js/media.js?v=20261217-3"></script>
-  <script src="js/contacts.js?v=20261217-3"></script>
-  <script src="js/chat.js?v=20261217-3"></script>
-  <script src="js/features.js?v=20261217-3"></script>
-  <script src="js/calls.js?v=20261217-3"></script>
-  <script src="js/modals.js?v=20261217-3"></script>
-  <script src="js/profile-settings.js?v=20261217-3"></script>
-  <script src="js/groups.js?v=20261217-3"></script>
-  <script src="js/app.js?v=20261217-3"></script>
+  <script src="js/auth.js?v=20261218-1"></script>
+  <script src="js/toast.js?v=20261218-1"></script>
+  <script src="js/profile.js?v=20261218-1"></script>
+  <script src="js/stories.js?v=20261218-1"></script>
+  <script src="js/media.js?v=20261218-1"></script>
+  <script src="js/contacts.js?v=20261218-1"></script>
+  <script src="js/chat.js?v=20261218-1"></script>
+  <script src="js/features.js?v=20261218-1"></script>
+  <script src="js/calls.js?v=20261218-1"></script>
+  <script src="js/modals.js?v=20261218-1"></script>
+  <script src="js/profile-settings.js?v=20261218-1"></script>
+  <script src="js/groups.js?v=20261218-1"></script>
+  <script src="js/channels.js?v=20261218-1"></script>
+  <script src="js/app.js?v=20261218-1"></script>
 </body>
 
 </html>

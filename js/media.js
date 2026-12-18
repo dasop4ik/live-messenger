@@ -568,6 +568,29 @@
       if (typeof showToast === 'function') showToast(mutedContacts.has(activeId) ? 'Уведомления чата отключены' : 'Уведомления чата включены');
     }
 
+    // Сохраняет состояние блокировки на сервере; при ошибке откатывает UI.
+    async function setBlockedState(c, blocked) {
+      if (!c) return false;
+      const prev = blockedContacts.has(c.id);
+      if (blocked) blockedContacts.add(c.id); else blockedContacts.delete(c.id);
+      c.blocked = blocked;
+      renderChat();
+      if (liveBackend.isReady()) {
+        const res = await liveBackend.updateContact(c);
+        if (res && res.ok === false) {
+          if (prev) blockedContacts.add(c.id); else blockedContacts.delete(c.id);
+          c.blocked = prev;
+          renderChat(); renderContacts();
+          showToast('Не удалось сохранить блокировку: ' + (res.error || 'ошибка сети'));
+          return false;
+        }
+      }
+      if (blocked) unreadCounts[c.id] = 0;
+      renderContacts();
+      if (typeof renderBlockedUsersList === 'function') renderBlockedUsersList();
+      return true;
+    }
+
     async function toggleBlock() {
       if (!activeId) return;
       const c = contacts.find(x => x.id === activeId);
@@ -575,29 +598,38 @@
       if (c.isGroup) { showToast('Блокировка доступна только для личных диалогов.'); return; }
       playClick();
       const wasBlocked = blockedContacts.has(activeId);
-      if (wasBlocked) blockedContacts.delete(activeId);
-      else blockedContacts.add(activeId);
-      const nextBlocked = !wasBlocked;
-      c.blocked = nextBlocked;
-      renderChat();
-      if (liveBackend.isReady()) {
-        const res = await liveBackend.updateContact(c);
-        if (res && res.ok === false) {
-          // Не смогли сохранить на сервере — откатываем, чтобы состояние
-          // блокировки не разошлось с базой после перезагрузки.
-          if (wasBlocked) blockedContacts.add(activeId);
-          else blockedContacts.delete(activeId);
-          c.blocked = wasBlocked;
-          renderChat();
-          showToast('Не удалось сохранить блокировку: ' + (res.error || 'ошибка сети'));
-          return;
+      if (!wasBlocked) {
+        // Как в Telegram: при блокировке можно сразу очистить историю чата у себя.
+        let choice = true;
+        if (typeof tgConfirm === 'function') {
+          choice = await tgConfirm(
+            'Заблокировать пользователя «' + c.name + '»? Он не сможет писать вам и звонить, пока вы его не разблокируете.',
+            { okText: 'Заблокировать', altText: 'Заблокировать и очистить чат', altDanger: false, danger: true }
+          );
+        } else {
+          choice = window.confirm('Заблокировать пользователя «' + c.name + '»?');
         }
+        if (!choice) return;
+        const ok = await setBlockedState(c, true);
+        if (!ok) return;
+        if (choice === 'alt') {
+          const list = (typeof threads !== 'undefined' && threads[activeId]) ? threads[activeId] : [];
+          if (typeof hiddenMessages !== 'undefined') list.forEach(m => hiddenMessages.add(m.id));
+          threads[activeId] = [];
+          if (typeof pinnedMessages !== 'undefined' && pinnedMessages[activeId]) {
+            delete pinnedMessages[activeId];
+            if (c.pinned) { c.pinned = null; liveBackend.updateContact(c); }
+          }
+          if (liveBackend.isReady() && c.conversationId && liveBackend.hideConversationMessages) {
+            liveBackend.hideConversationMessages(c.conversationId).catch(() => { });
+          }
+          renderChat(); renderContacts();
+        }
+        if (typeof showToast === 'function') showToast('Пользователь заблокирован');
+      } else {
+        const ok = await setBlockedState(c, false);
+        if (ok && typeof showToast === 'function') showToast('Пользователь разблокирован');
       }
-      if (nextBlocked) {
-        unreadCounts[activeId] = 0;
-        renderContacts();
-      }
-      if (typeof showToast === 'function') showToast(nextBlocked ? 'Пользователь заблокирован' : 'Пользователь разблокирован');
     }
 
     function actionReply() {
@@ -828,14 +860,51 @@
     }
     async function deleteSelected() {
       if (selectedMsgs.size === 0) return;
-      const ok = typeof tgConfirm === 'function'
-        ? await tgConfirm(`Удалить выбранные сообщения (${selectedMsgs.size})?`, { okText: 'Удалить', danger: true })
-        : window.confirm(`Удалить ${selectedMsgs.size} сообщений?`);
-      if (!ok) return;
+      const c = contacts.find(x => x.id === activeId); if (!c) return;
+      const isAdmin = (c.isGroup && c.admin === myProfile.name) || !!c.channelOwner;
+      const ids = Array.from(selectedMsgs);
+      const list = (threads[activeId] || []).slice();
+      // «Удалить у всех» доступно, если среди выбранных только свои сообщения
+      // (или вы администратор группы/канала). Иначе — только «Удалить у меня».
+      const canAll = ids.every(id => {
+        const m = list.find(x => x.id === id);
+        return m && (m.who === 'me' || isAdmin);
+      });
+      let choice;
+      if (canAll) {
+        choice = typeof tgConfirm === 'function'
+          ? await tgConfirm(`Удалить выбранные сообщения (${ids.length})?`, { okText: 'Удалить у всех', altText: 'Удалить у меня', altDanger: false, danger: true })
+          : (window.confirm(`Удалить ${ids.length} сообщений?`) ? true : false);
+        if (!choice) return;
+      } else {
+        choice = (typeof tgConfirm === 'function'
+          ? await tgConfirm(`Удалить выбранные сообщения (${ids.length}) только у себя? У других участников они останутся.`, { okText: 'Удалить у меня', danger: true })
+          : window.confirm(`Удалить ${ids.length} сообщений у себя?`)) ? 'alt' : false;
+        if (!choice) return;
+      }
       playTrashSound();
-      selectedMsgs.forEach(id => liveBackend.deleteMessage(id));
-      threads[activeId] = threads[activeId].filter(m => !selectedMsgs.has(m.id)); closeSelectMode();
-      if (typeof showToast === 'function') showToast('Сообщения удалены');
+      if (choice === 'alt') {
+        for (const id of ids) {
+          if (typeof hiddenMessages !== 'undefined') hiddenMessages.add(id);
+          if (liveBackend.isReady() && liveBackend.hideMessageForMe) {
+            const r = await liveBackend.hideMessageForMe(id);
+            if (r && r.ok === false) showToast('Не удалось скрыть часть сообщений: ' + (r.error || 'ошибка'));
+          }
+        }
+        threads[activeId] = list.filter(m => !selectedMsgs.has(m.id));
+        if (activeId === 'saved_messages' && typeof persistSavedMessages === 'function') persistSavedMessages();
+        closeSelectMode(); renderContacts();
+        if (typeof showToast === 'function') showToast('Сообщения удалены у вас');
+        return;
+      }
+      ids.forEach(id => liveBackend.deleteMessage(id));
+      threads[activeId] = list.filter(m => !selectedMsgs.has(m.id));
+      if (typeof pinnedMessages !== 'undefined' && ids.includes(pinnedMessages[activeId])) {
+        delete pinnedMessages[activeId];
+        if (c.pinned) { c.pinned = null; liveBackend.updateContact(c); }
+      }
+      closeSelectMode(); renderContacts();
+      if (typeof showToast === 'function') showToast('Сообщения удалены у всех');
     }
     function forwardSelected() {
       if (selectedMsgs.size === 0) return; playClick();
@@ -861,17 +930,42 @@
     }
     async function actionDelete() {
       if (!contextTargetMsg) return; playClick();
-      const c = contacts.find(x => x.id === activeId); const isAdmin = c.isGroup && c.admin === myProfile.name;
-      if (contextTargetMsg.who !== 'me' && !isAdmin) {showToast('Вы можете удалять только свои сообщения!'); contextMenu.classList.remove('active'); return;}
-      const ok = typeof tgConfirm === 'function'
-        ? await tgConfirm('Удалить это сообщение?', { okText: 'Удалить', danger: true })
-        : window.confirm('Удалить это сообщение?');
-      if (!ok) return;
+      const c = contacts.find(x => x.id === activeId); if (!c) return;
+      const msg = contextTargetMsg;
+      contextMenu.classList.remove('active');
+      const isAdmin = (c.isGroup && c.admin === myProfile.name) || !!c.channelOwner;
+      const canDeleteAll = msg.who === 'me' || isAdmin;
+      let choice;
+      if (canDeleteAll) {
+        // Как в Telegram: своё (или любое для админа) сообщение можно удалить
+        // у всех или только у себя.
+        choice = typeof tgConfirm === 'function'
+          ? await tgConfirm('Удалить это сообщение?', { okText: 'Удалить у всех', altText: 'Удалить у меня', altDanger: false, danger: true })
+          : (window.confirm('Удалить это сообщение?') ? true : false);
+        if (!choice) return;
+      } else {
+        // Чужое сообщение — только «Удалить у меня», без вреда для собеседника.
+        const ok = typeof tgConfirm === 'function'
+          ? await tgConfirm('Удалить это сообщение только у себя? У других участников оно останется.', { okText: 'Удалить у меня', danger: true })
+          : window.confirm('Удалить это сообщение у себя?');
+        if (!ok) return;
+        choice = 'alt';
+      }
       playTrashSound();
-      liveBackend.deleteMessage(contextTargetMsg.id);
-      threads[activeId] = threads[activeId].filter(m => m.id !== contextTargetMsg.id); renderChat(); contextMenu.classList.remove('active');
+      if (choice === 'alt') {
+        await hideMessageForMe(msg.id);
+        if (typeof showToast === 'function') showToast('Сообщение удалено у вас');
+        return;
+      }
+      liveBackend.deleteMessage(msg.id);
+      threads[activeId] = (threads[activeId] || []).filter(m => m.id !== msg.id);
+      if (typeof pinnedMessages !== 'undefined' && pinnedMessages[activeId] === msg.id) {
+        delete pinnedMessages[activeId];
+        if (c.pinned) { c.pinned = null; liveBackend.updateContact(c); }
+      }
+      renderChat(); renderContacts();
       if (activeId === 'saved_messages' && typeof persistSavedMessages === 'function') persistSavedMessages();
-      if (typeof showToast === 'function') showToast('Сообщение удалено');
+      if (typeof showToast === 'function') showToast('Сообщение удалено у всех');
     }
 
     function promoteMember(groupId, memberName) {

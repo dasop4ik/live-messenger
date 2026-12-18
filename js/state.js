@@ -57,7 +57,12 @@
       privacyPhone: 'all',
       privacyAvatar: 'all',
       notifDesktop: true,
-      notifPreview: true
+      notifPreview: true,
+      notifSound: true,
+      notifVibration: true,
+      enterToSend: true,
+      animations: true,
+      readReceipts: true
     };
     let isLoggedIn = false;
     let selectedLoginStatus = 'online';
@@ -68,6 +73,9 @@
     let blockedContacts = new Set();
     let unreadCounts = {}; // { [contactId]: number }
     let archivedContacts = new Set();
+    // Сообщения, скрытые только у текущего пользователя («Удалить у себя»
+    // и «Очистить историю»). Другие участники чата их по-прежнему видят.
+    let hiddenMessages = new Set();
 
     function switchSettingsTab(tabId, el) {
       document.querySelectorAll('.settings-main').forEach(t => t.classList.remove('active'));
@@ -102,10 +110,25 @@
     }
 
     function applyTheme(theme) {
+      const keep = ['mobile-chat-open', 'reduce-motion'].filter(cl => document.body.classList.contains(cl));
       document.body.className = '';
       if (theme === 'dark') document.body.classList.add('theme-dark');
       else if (theme === 'xp') document.body.classList.add('theme-xp');
       else document.body.classList.add('theme-light');
+      keep.forEach(cl => document.body.classList.add(cl));
+    }
+
+    function applyMotionPreference() {
+      document.body.classList.toggle('reduce-motion', appSettings.animations === false);
+    }
+
+    // Универсальный переключатель для настроек, которые не требуют отдельного диалога.
+    function toggleAppSetting(key, value) {
+      appSettings[key] = !!value;
+      persistSettings();
+      playClick();
+      if (key === 'animations') applyMotionPreference();
+      if (key === 'notifSound' && value) { try { playIncomingSound(); } catch (e) { } }
     }
 
     function applyChatWallpaper() {
@@ -133,6 +156,16 @@
       setVal('privacy-avatar', privacySettings.avatar);
       setChk('notif-desktop', notificationSettings.desktop);
       setChk('notif-preview', notificationSettings.preview);
+      setChk('notif-sound', appSettings.notifSound !== false);
+      setChk('notif-vibration', appSettings.notifVibration !== false);
+      setChk('setting-enter-send', appSettings.enterToSend !== false);
+      setChk('setting-animations', appSettings.animations !== false);
+      setChk('setting-read-receipts', appSettings.readReceipts !== false);
+      const setSel = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+      if (typeof myProfile !== 'undefined' && myProfile) {
+        setSel('privacy-last-seen', myProfile.lastSeenVisibility || 'all');
+        setSel('privacy-messages', myProfile.whoCanMessage || 'all');
+      }
       const wpVal = appSettings.wallpaper === 'telegram' ? 'structured' : appSettings.wallpaper;
       setVal('chat-wallpaper', wpVal);
       setVal('chat-text-size', appSettings.textSize);
@@ -167,6 +200,7 @@
     function initAppSettings() {
       loadAppSettings();
       applyTheme(appSettings.theme);
+      applyMotionPreference();
       applyChatWallpaper();
       applyChatTextSize();
       syncSettingsControls();
@@ -189,19 +223,29 @@
     }
 
     function savePrivacySettings() {
-      privacySettings.phone = document.getElementById('privacy-phone').value;
-      privacySettings.avatar = document.getElementById('privacy-avatar').value;
+      const val = (id, fallback) => { const el = document.getElementById(id); return el ? el.value : fallback; };
+      privacySettings.phone = val('privacy-phone', privacySettings.phone);
+      privacySettings.avatar = val('privacy-avatar', privacySettings.avatar);
+      if (typeof myProfile !== 'undefined' && myProfile) {
+        myProfile.lastSeenVisibility = val('privacy-last-seen', myProfile.lastSeenVisibility || 'all');
+        myProfile.whoCanMessage = val('privacy-messages', myProfile.whoCanMessage || 'all');
+      }
       persistSettings();
       playClick();
       if (typeof showToast === 'function') showToast('Настройки приватности сохранены');
       if (typeof liveBackend !== 'undefined' && liveBackend.isReady && liveBackend.isReady()) {
         liveBackend.updateProfile({
           phoneVisibility: privacySettings.phone,
-          avatarVisibility: privacySettings.avatar
+          avatarVisibility: privacySettings.avatar,
+          lastSeenVisibility: myProfile.lastSeenVisibility,
+          whoCanMessage: myProfile.whoCanMessage
         }).then(res => {
           if (res && res.ok) {
             myProfile.phoneVisibility = privacySettings.phone;
             myProfile.avatarVisibility = privacySettings.avatar;
+            if (typeof applyProfileFieldsFromServer === 'function') { /* профиль уже обновлён */ }
+          } else if (res && res.error && typeof showToast === 'function') {
+            showToast('Не удалось сохранить приватность: ' + res.error);
           }
         }).catch(() => { });
       }
@@ -215,6 +259,71 @@
       persistSettings();
       syncSettingsControls();
       updateProfileDisplay();
+    }
+
+    // ---------- Реальное присутствие (heartbeat) ----------
+    // Пока вкладка активна, раз в 20 секунд обновляем last_seen в профиле.
+    // Если вкладку скрыли/закрыли, last_seen остаётся на моменте ухода:
+    // через 1 минуту собеседник видит «отошёл», через 5 — «был(а) в сети ...».
+    let presenceTimer = null;
+    let presenceUiTimer = null;
+    let presenceListenersBound = false;
+    let lastPresencePing = 0;
+
+    function presencePing(force) {
+      if (typeof isLoggedIn !== 'undefined' && !isLoggedIn) return;
+      const now = Date.now();
+      if (!force && now - lastPresencePing < 15000) return;
+      lastPresencePing = now;
+      if (typeof myProfile !== 'undefined' && myProfile) myProfile.lastSeen = now;
+      try {
+        if (typeof liveBackend !== 'undefined' && liveBackend.isReady && liveBackend.isReady() && liveBackend.sendHeartbeat) {
+          liveBackend.sendHeartbeat();
+        }
+      } catch (e) { }
+    }
+
+    function refreshPresenceUI() {
+      try {
+        if (typeof renderContacts === 'function') renderContacts();
+        if (typeof updateChatHeaderPresence === 'function') updateChatHeaderPresence();
+        if (typeof updateProfileDisplay === 'function' && typeof isLoggedIn !== 'undefined' && isLoggedIn) updateProfileDisplay();
+      } catch (e) { }
+    }
+
+    function stopPresenceHeartbeat() {
+      if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+      if (presenceUiTimer) { clearInterval(presenceUiTimer); presenceUiTimer = null; }
+      lastPresencePing = 0;
+    }
+
+    function startPresenceHeartbeat() {
+      stopPresenceHeartbeat();
+      presencePing(true);
+      presenceTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') presencePing(false);
+      }, 20000);
+      presenceUiTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') refreshPresenceUI();
+      }, 30000);
+      if (!presenceListenersBound) {
+        presenceListenersBound = true;
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            presencePing(true);
+            refreshPresenceUI();
+          } else {
+            // Фиксируем момент ухода и больше не шлём heartbeat, пока вкладка скрыта.
+            presencePing(true);
+          }
+        });
+        window.addEventListener('beforeunload', () => { presencePing(true); });
+        ['mousemove', 'keydown', 'touchstart', 'click'].forEach(evt => {
+          window.addEventListener(evt, () => {
+            if (document.visibilityState === 'visible') presencePing(false);
+          }, { passive: true });
+        });
+      }
     }
 
     function saveNotificationSettings() {
@@ -311,7 +420,7 @@
 
     let userCounter = 2;
     function getNextUserName() {return 'User' + userCounter++;}
-    let myProfile = {name: 'User1', phone: '+7 (000) 000-00-00', username: 'user1', loginKey: 'User1', role: 'User', bio: 'Welcome to the messenger!', avatar: defaultAvatarUrl, status: 'online', lastUsernameChange: 0};
+    let myProfile = {name: 'User1', phone: '+7 (000) 000-00-00', username: 'user1', loginKey: 'User1', role: 'User', bio: 'Welcome to the messenger!', avatar: defaultAvatarUrl, status: 'online', lastUsernameChange: 0, customStatus: '', birthday: '', lastSeen: Date.now(), lastSeenVisibility: 'all', whoCanMessage: 'all'};
     let contacts = [];
     let threads = {};
     let stories = [];

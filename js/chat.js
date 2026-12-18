@@ -11,21 +11,28 @@
         return;
       }
       const showPresence = !c.isGroup && !c.isSaved;
-      let st = c.isSaved ? 'Заметки' : (c.isGroup ? 'Группа' : getStatusText(c.status, true));
+      const isChannel = !!c.isChannel;
+      const chanSubs = c.subscribers || (c.members || []).length || 0;
+      let st = c.isSaved ? 'Заметки'
+        : isChannel ? (`Канал · ${chanSubs} ${pluralRu(chanSubs, ['подписчик', 'подписчика', 'подписчиков'])}`)
+        : (c.isGroup ? 'Группа' : getStatusText(c.status, true, c.lastSeen, c.lastSeenVisibility));
       let ah = renderAvatar(c.avatar);
-      const headerDot = showPresence ? getPresenceDotHtml(c.status, true) : '';
+      const headerDot = showPresence ? getPresenceDotHtml(c.status, true, c.lastSeen, c.lastSeenVisibility) : '';
 
-      chatTitleEl.innerHTML = `<div class="contact-avatar-wrap chat-header-avatar-wrap" style="cursor:pointer;" onclick="event.stopPropagation(); openFullProfile('${c.id}')" title="Открыть профиль"><div class="contact-avatar-container" style="width:28px;height:28px;font-size:16px;">${ah}</div>${headerDot}</div><span style="cursor:pointer;" onclick="toggleContactProfile(event)">${c.name}</span> <span class="chat-status-label">[${st}]</span>`;
+      chatTitleEl.innerHTML = `<div class="contact-avatar-wrap chat-header-avatar-wrap" style="cursor:pointer;" onclick="event.stopPropagation(); openFullProfile('${c.id}')" title="Открыть профиль"><div class="contact-avatar-container" style="width:28px;height:28px;font-size:16px;">${ah}</div>${headerDot}</div><span style="cursor:pointer;" onclick="toggleContactProfile(event)">${c.name}</span> <span class="chat-status-label" id="chat-status-label">[${st}]</span>`;
 
       viewContactProfileBtn.style.display = 'flex';
-      if (callBtn) callBtn.style.display = c.isSaved ? 'none' : 'flex';
+      if (callBtn) callBtn.style.display = (c.isSaved || isChannel) ? 'none' : 'flex';
       const chatSearchBtn = document.getElementById('chat-search-btn');
       if (chatSearchBtn) chatSearchBtn.style.display = c.isSaved ? 'none' : 'flex';
 
-      // Check Blocked
+      // Блокировка и канал «только для чтения»: вместо поля ввода показываем заглушку.
       const isBlocked = blockedContacts.has(activeId);
-      document.getElementById('inputArea').style.display = isBlocked ? 'none' : 'flex';
+      const canPostInChannel = !isChannel || c.channelOwner || c.admin === myProfile.name;
+      document.getElementById('inputArea').style.display = (isBlocked || !canPostInChannel) ? 'none' : 'flex';
       blockedNotice.style.display = isBlocked ? 'block' : 'none';
+      const channelNoticeEl = document.getElementById('channelNotice');
+      if (channelNoticeEl) channelNoticeEl.style.display = (!isBlocked && !canPostInChannel) ? 'block' : 'none';
 
       // Update Profile Mute/Block Buttons
       document.getElementById('mute-btn').innerHTML = `${ic(mutedContacts.has(activeId) ? 'volumeOn' : 'volumeOff')} ${mutedContacts.has(activeId) ? 'Включить звук' : 'Заглушить'}`;
@@ -57,8 +64,10 @@
       const peerInvisible = !c.isGroup && c.status === 'invisible';
       messagesEl.innerHTML = '';
       if (threads[activeId]) threads[activeId].forEach(m => {
+        if (typeof hiddenMessages !== 'undefined' && hiddenMessages.has(m.id)) return;
         const div = document.createElement('div');
-        div.className = `msg ${m.who === 'me' ? 'msg-me' : 'msg-them'}`;
+        // В канале все публикации выровнены по левому краю, как в Telegram.
+        div.className = `msg ${(isChannel || m.who !== 'me') ? 'msg-them' : 'msg-me'}`;
         div.dataset.id = m.id;
         if (isSelectMode && selectedMsgs.has(m.id)) div.classList.add('selected');
         const an = m.who === 'me' ? myProfile.name : (m.author || c.name);
@@ -142,7 +151,7 @@
 
         // NEW: Read status for my messages
         let readIcon = '';
-        if (m.who === 'me') {
+        if (m.who === 'me' && !isChannel) {
           if (peerInvisible) {
             readIcon = `<span class="read-status unread read-hidden" title="Отправлено">${ic('check')}</span>`;
           } else {
@@ -176,6 +185,29 @@
       updateScrollBottomBtn();
       if (typeof applyChatTextSize === 'function') applyChatTextSize();
       if (typeof refreshChatSearchHighlights === 'function' && typeof chatSearchOpen !== 'undefined' && chatSearchOpen) refreshChatSearchHighlights();
+    }
+
+    // Обновляет в шапке чата статус/последнее посещение и кружок присутствия
+    // без полной перерисовки сообщений (вызывается по таймеру и realtime-событиям).
+    function updateChatHeaderPresence() {
+      if (typeof activeId === 'undefined' || !activeId) return;
+      const c = contacts.find(x => x.id === activeId);
+      if (!c || c.isGroup || c.isSaved) return;
+      const label = document.getElementById('chat-status-label');
+      if (label) label.textContent = '[' + getStatusText(c.status, true, c.lastSeen, c.lastSeenVisibility) + ']';
+      const wrap = document.querySelector('.chat-header-avatar-wrap');
+      if (wrap) {
+        let dot = wrap.querySelector('.presence-dot');
+        const dotHtml = getPresenceDotHtml(c.status, true, c.lastSeen, c.lastSeenVisibility);
+        if (dot) {
+          const tmp = document.createElement('div');
+          tmp.innerHTML = dotHtml;
+          const fresh = tmp.firstElementChild;
+          if (fresh) { dot.className = fresh.className; dot.title = fresh.title; }
+        } else if (dotHtml) {
+          wrap.insertAdjacentHTML('beforeend', dotHtml);
+        }
+      }
     }
 
     // --- Кнопка «вниз», как в Telegram ---
@@ -226,6 +258,11 @@
     function sendMessage() {
       const text = inputEl.value.trim(); if (!text || !activeId) return;
       if (blockedContacts.has(activeId)) return;
+      const target = contacts.find(x => x.id === activeId);
+      if (target && target.isChannel && !(target.channelOwner || target.admin === myProfile.name)) {
+        if (typeof showToast === 'function') showToast('Публиковать сообщения могут только администраторы канала.');
+        return;
+      }
       playClick();
       if (!threads[activeId]) threads[activeId] = [];
       const msgObj = {who: 'me', text, time: getNowTime(), id: liveBackend.newId(), read: false};
@@ -236,7 +273,11 @@
       updateChatActionButton();
       liveBackend.enqueueMessage(activeId, msgObj);
     }
-    inputEl.addEventListener('keydown', e => {if (e.key === 'Enter' && !e.shiftKey) {e.preventDefault(); sendMessage();} });
+    inputEl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.shiftKey) return;
+      const enterSends = typeof appSettings === 'undefined' || !appSettings || appSettings.enterToSend !== false;
+      if (enterSends || e.ctrlKey || e.metaKey) { e.preventDefault(); sendMessage(); }
+    });
     document.getElementById('search-input').addEventListener('input', renderContacts);
 
     // --- Черновики: текст сохраняется при переключении чатов ---
@@ -285,7 +326,7 @@
       saveDraft();
       if (!activeId) return;
       const c = contacts.find(x => x.id === activeId);
-      if (c && c.conversationId && liveBackend.isReady()) {
+      if (c && c.conversationId && liveBackend.isReady() && !c.isChannel && !blockedContacts.has(activeId)) {
         liveBackend.sendTyping(c.conversationId, myProfile.name);
       }
     });

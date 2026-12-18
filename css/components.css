@@ -2278,3 +2278,27 @@
       cursor: default;
       pointer-events: none;
     }
+
+/* ===== Каналы, заглушки ввода, заблокированные ===== */
+.chat-notice {
+  padding: 14px 16px;
+  text-align: center;
+  background: var(--bg-input);
+  border-top: 1px solid var(--border-dark);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+.chat-notice .inline-ico { vertical-align: -3px; margin-right: 4px; }
+.chat-notice-danger { color: #e53935; font-weight: 600; }
+
+body.reduce-motion *,
+body.reduce-motion *::before,
+body.reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+.tg-confirm-actions { flex-wrap: wrap; }
+.tg-confirm-btn { min-width: 30%; }

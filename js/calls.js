@@ -503,6 +503,11 @@
         return;
       }
       const known = contacts.find(x => !x.isGroup && x.peerId === p.from);
+      // Заблокированный пользователь не может дозвониться: отклоняем вызов.
+      if (known && blockedContacts.has(known.id)) {
+        sendCallSignal(p.from, 'decline', { callId: p.callId });
+        return;
+      }
       // Если звонящий ещё не добавлен в контакты получателя, всё равно
       // принимаем звонок и подгружаем его профиль для отображения имени.
       const c = known || {
@@ -602,8 +607,16 @@
         startDemoCall(c);
         return;
       }
+      if (c.isChannel) {
+        showToast('В каналах звонки недоступны.');
+        return;
+      }
       if (c.isGroup) {
         showToast('Групповые звонки пока не поддерживаются — позвоните собеседнику в личном чате.');
+        return;
+      }
+      if (blockedContacts.has(c.id)) {
+        showToast('Вы заблокировали этого пользователя. Разблокируйте его в профиле, чтобы позвонить.');
         return;
       }
       if (!isRealCallAvailable(c)) {

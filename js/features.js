@@ -2,7 +2,7 @@
 // поиск по сообщениям в чате и «Избранное» (сохранённые заметки).
 (function () {
   // ---------- Папки чатов ----------
-  const CHAT_FOLDERS = ['all', 'private', 'groups', 'unread', 'archive'];
+  const CHAT_FOLDERS = ['all', 'private', 'groups', 'channels', 'unread', 'archive'];
   window.activeFolder = 'all';
   try {
     const savedFolder = localStorage.getItem('Live_chat_folder');

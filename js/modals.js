@@ -8,6 +8,11 @@
       if (dot) dot.classList.remove('menu-open');
       document.getElementById(id).classList.add('active');
       if (id === 'modal-add-group') renderGroupCheckboxes();
+      if (id === 'modal-settings') {
+        if (typeof syncSettingsControls === 'function') syncSettingsControls();
+        if (typeof renderBlockedUsersList === 'function') renderBlockedUsersList();
+      }
+      if (id === 'modal-add-channel' && typeof searchChannelsUI === 'function') { /* поиск запускает openChannelModal */ }
     }
     function closeModal(id) {playClick(); document.getElementById(id).classList.remove('active'); if (id === 'modal-add-contact') document.getElementById('add-contact-error').classList.remove('show');}
         function toggleArchive(event) {

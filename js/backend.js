@@ -96,6 +96,11 @@ window.liveBackend = (function () {
       status: row.status || 'online',
       phoneVisibility: row.phone_visibility || 'all',
       avatarVisibility: row.avatar_visibility || 'all',
+      lastSeenVisibility: row.last_seen_visibility || 'all',
+      whoCanMessage: row.who_can_message || 'all',
+      customStatus: row.custom_status || '',
+      birthday: row.birthday || '',
+      lastSeen: row.last_seen ? new Date(row.last_seen).getTime() : 0,
       lastUsernameChange: Number(row.last_username_change || 0)
     };
   }
@@ -134,7 +139,15 @@ window.liveBackend = (function () {
       archived: Boolean(row.archived),
       muted: Boolean(row.muted),
       blocked: Boolean(row.blocked),
-      pinned: pinned
+      pinned: pinned,
+      isChannel: Boolean(row.is_channel || row._isChannelConv),
+      channelOwner: Boolean(row._channelOwner),
+      channelPublic: row._channelPublic !== false,
+      subscribers: Number(row._subscribers || (Array.isArray(row.members) ? row.members.length : 0)),
+      lastSeen: row._lastSeen || 0,
+      lastSeenVisibility: row._lastSeenVisibility || 'all',
+      customStatus: row._customStatus || '',
+      birthday: row._birthday || ''
     };
   }
 
@@ -221,6 +234,11 @@ window.liveBackend = (function () {
     myProfile.status = p.status;
     myProfile.phoneVisibility = p.phoneVisibility;
     myProfile.avatarVisibility = p.avatarVisibility;
+    myProfile.lastSeenVisibility = p.lastSeenVisibility;
+    myProfile.whoCanMessage = p.whoCanMessage;
+    myProfile.customStatus = p.customStatus;
+    myProfile.birthday = p.birthday;
+    myProfile.lastSeen = p.lastSeen || Date.now();
     myProfile.lastUsernameChange = p.lastUsernameChange;
     return p;
   }
@@ -496,11 +514,23 @@ window.liveBackend = (function () {
     if (patch.status !== undefined) row.status = patch.status;
     if (patch.phoneVisibility !== undefined) row.phone_visibility = patch.phoneVisibility;
     if (patch.avatarVisibility !== undefined) row.avatar_visibility = patch.avatarVisibility;
+    if (patch.lastSeenVisibility !== undefined) row.last_seen_visibility = patch.lastSeenVisibility;
+    if (patch.whoCanMessage !== undefined) row.who_can_message = patch.whoCanMessage;
+    if (patch.customStatus !== undefined) row.custom_status = patch.customStatus || '';
+    if (patch.birthday !== undefined) row.birthday = patch.birthday || null;
     if (patch.lastUsernameChange !== undefined) row.last_username_change = patch.lastUsernameChange;
     const { data, error } = await client.from('profiles').update(row).eq('id', uid()).select().single();
     if (error) return { ok: false, error: translateError(error.message) };
     currentProfile = data;
     return { ok: true, profile: mapProfile(data) };
+  }
+
+  // Heartbeat реального присутствия: обновляет last_seen текущего пользователя.
+  async function sendHeartbeat() {
+    if (!isReady()) return;
+    try {
+      await client.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', uid());
+    } catch (e) { }
   }
 
   async function findProfile(query) {
@@ -552,6 +582,50 @@ window.liveBackend = (function () {
     const byConversation = {};
     rows.forEach(r => { if (r.conversation_id) byConversation[r.conversation_id] = r; });
 
+    // Данные каналов и участников: канал — это группа с флагом is_channel,
+    // публиковать в него могут только владелец/администраторы.
+    const convById = {};
+    conversations.forEach(conv => { convById[conv.id] = conv; });
+    const membersByConv = {};
+    allMembers.forEach(m => {
+      if (!membersByConv[m.conversation_id]) membersByConv[m.conversation_id] = [];
+      membersByConv[m.conversation_id].push(m);
+    });
+    const enrichChannelRow = r => {
+      const conv = r && r.conversation_id ? convById[r.conversation_id] : null;
+      if (!conv || !conv.is_channel) return;
+      const mem = membersByConv[conv.id] || [];
+      const ownerProfile = conv.admin_id ? profilesById[conv.admin_id] : null;
+      r.is_group = true;
+      r.is_channel = true;
+      r._isChannelConv = true;
+      r._channelOwner = conv.admin_id === me;
+      r._channelPublic = conv.is_public !== false;
+      r._subscribers = mem.length;
+      r.name = conv.title || r.name || 'Канал';
+      r.avatar = conv.avatar || r.avatar || (typeof defaultGroupAvatar !== 'undefined' ? defaultGroupAvatar : null);
+      r.username = conv.channel_username || '';
+      r.bio = conv.channel_description || '';
+      r.phone = 'Channel';
+      r.role = 'Channel';
+      r.status = 'online';
+      r.admin = ownerProfile ? (ownerProfile.display_name || ownerProfile.username || '') : (r.admin || '');
+      if (!Array.isArray(r.members) || !r.members.length) {
+        r.members = mem.map(m => (profilesById[m.user_id] || {}).display_name || (profilesById[m.user_id] || {}).username || 'User');
+      }
+    };
+
+    // Скрытые «удалить у меня» сообщения (таблица message_deletions).
+    const hiddenSet = new Set();
+    try {
+      const { data: delRows } = await client.from('message_deletions').select('message_id').eq('user_id', me);
+      (delRows || []).forEach(d => { if (d.message_id) hiddenSet.add(d.message_id); });
+    } catch (e) { }
+    if (typeof hiddenMessages !== 'undefined') {
+      hiddenMessages.clear();
+      hiddenSet.forEach(id => hiddenMessages.add(id));
+    }
+
     // Восстанавливаем peer_id для личных диалогов, если в старой записи
     // контакта он оказался пустым: без него не работают звонки и live-синхронизация.
     const peerByConv = {};
@@ -584,21 +658,23 @@ window.liveBackend = (function () {
       const peer = peerMember ? profilesById[peerMember.user_id] : null;
       const admin = conv.admin_id ? profilesById[conv.admin_id] : null;
       if (conv.is_group) {
+        const isCh = Boolean(conv.is_channel);
         missing.push({
           id: newId(),
           owner_id: me,
           conversation_id: conv.id,
           peer_id: null,
-          name: conv.title || 'Группа',
-          phone: 'Group Chat',
-          username: '',
+          name: conv.title || (isCh ? 'Канал' : 'Группа'),
+          phone: isCh ? 'Channel' : 'Group Chat',
+          username: isCh ? (conv.channel_username || '') : '',
           avatar: conv.avatar || (typeof defaultGroupAvatar !== 'undefined' ? defaultGroupAvatar : null),
           status: 'online',
-          role: 'Group Chat',
-          bio: '',
+          role: isCh ? 'Channel' : 'Group Chat',
+          bio: isCh ? (conv.channel_description || '') : '',
           is_group: true,
+          is_channel: isCh,
           members: members.map(m => (profilesById[m.user_id] || {}).display_name || 'User'),
-          admin: admin ? admin.display_name : '',
+          admin: admin ? (admin.display_name || admin.username || '') : '',
           archived: false, muted: false, blocked: false
         });
       } else if (peer) {
@@ -647,6 +723,7 @@ window.liveBackend = (function () {
     // Подставляем актуальные имя/аватар/статус из profiles, иначе смена
     // аватара собеседником не видна до повторного добавления в контакты.
     rows.forEach(r => {
+      enrichChannelRow(r);
       if (r.is_group || !r.peer_id) return;
       const p = profilesById[r.peer_id];
       if (!p) return;
@@ -658,14 +735,22 @@ window.liveBackend = (function () {
         : (p.avatar || (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : r.avatar));
       r.status = p.status || r.status || 'online';
       r.bio = p.bio || '';
+      // Реальное присутствие: время последней активности и кто его видит.
+      r._lastSeen = p.last_seen ? new Date(p.last_seen).getTime() : 0;
+      r._lastSeenVisibility = p.last_seen_visibility || 'all';
+      r._customStatus = p.custom_status || '';
+      r._birthday = p.birthday || '';
     });
 
     const newContacts = rows.map(mapContact);
     const newThreads = {};
     newContacts.forEach(c => { newThreads[c.id] = []; });
+    const convIdByContactId = {};
+    newContacts.forEach(c => { if (c.conversationId) convIdByContactId[c.conversationId] = c.id; });
     (messageRows || []).forEach(row => {
-      const c = newContacts.find(x => x.conversationId === row.conversation_id);
-      if (c) newThreads[c.id].push(mapMessage(row));
+      if (hiddenSet.has(row.id)) return;
+      const cid = convIdByContactId[row.conversation_id];
+      if (cid) newThreads[cid].push(mapMessage(row));
     });
 
     if (savedContact) {
@@ -742,26 +827,46 @@ window.liveBackend = (function () {
   function applyPeerProfile(p) {
     if (!p || !p.id || typeof contacts === 'undefined') return;
     let changed = false;
+    let storiesChanged = false;
+    let presenceChanged = false;
     contacts.forEach(c => {
       if (c.isGroup || c.peerId !== p.id) return;
-      if (p.display_name) c.name = p.display_name;
-      if (p.username !== undefined) c.username = p.username || '';
-      if (p.phone !== undefined) c.phone = p.phone_visibility === 'nobody' ? '' : (p.phone || '');
-      if (p.avatar_visibility === 'nobody') {
-        c.avatar = typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : c.avatar;
-      } else if (p.avatar) {
-        c.avatar = p.avatar;
+      const assign = (key, val) => {
+        if (val === undefined || c[key] === val) return;
+        c[key] = val; changed = true;
+      };
+      if (p.display_name && c.name !== p.display_name) { c.name = p.display_name; changed = true; storiesChanged = true; }
+      assign('username', p.username || '');
+      if (p.phone !== undefined) assign('phone', p.phone_visibility === 'nobody' ? '' : (p.phone || ''));
+      if (p.avatar_visibility !== 'nobody' && p.avatar) { if (c.avatar !== p.avatar) { c.avatar = p.avatar; changed = true; storiesChanged = true; } }
+      else if (p.avatar_visibility === 'nobody') {
+        const def = typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : c.avatar;
+        if (c.avatar !== def) { c.avatar = def; changed = true; }
       }
-      if (p.status) c.status = p.status;
-      if (p.bio !== undefined) c.bio = p.bio || '';
-      changed = true;
+      if (p.status) assign('status', p.status);
+      if (p.bio !== undefined) assign('bio', p.bio || '');
+      // last_seen меняется при каждом heartbeat — обновляем поле, но не
+      // перерисовываем весь список, если изменилось только время.
+      if (p.last_seen !== undefined) {
+        const ls = p.last_seen ? new Date(p.last_seen).getTime() : 0;
+        if (c.lastSeen !== ls) { c.lastSeen = ls; changed = true; presenceChanged = true; }
+      }
+      if (p.last_seen_visibility !== undefined) assign('lastSeenVisibility', p.last_seen_visibility || 'all');
+      if (p.custom_status !== undefined) assign('customStatus', p.custom_status || '');
+      if (p.birthday !== undefined) assign('birthday', p.birthday || '');
     });
     if (!changed) return;
+    // Шапку открытого чата обновляем точечно, без полной перерисовки сообщений.
+    if (presenceChanged && typeof updateChatHeaderPresence === 'function') {
+      const cc = typeof activeId !== 'undefined' ? contacts.find(x => x.id === activeId) : null;
+      if (cc && cc.peerId === p.id && !cc.isGroup && !cc.isSaved) updateChatHeaderPresence();
+    }
     if (typeof renderContacts === 'function') renderContacts();
-    if (typeof renderChat === 'function') renderChat();
-    loadStories().then(() => {
-      if (typeof renderStories === 'function') renderStories();
-    }).catch(() => { });
+    if (storiesChanged) {
+      loadStories().then(() => {
+        if (typeof renderStories === 'function') renderStories();
+      }).catch(() => { });
+    }
   }
 
   async function addContact(phoneOrUsername) {
@@ -790,7 +895,11 @@ window.liveBackend = (function () {
       bio: found.bio || '',
       isGroup: false,
       members: [],
-      admin: ''
+      admin: '',
+      lastSeen: found.lastSeen || 0,
+      lastSeenVisibility: found.lastSeenVisibility || 'all',
+      customStatus: found.customStatus || '',
+      birthday: found.birthday || ''
     };
     const row = {
       id: contact.id,
@@ -876,6 +985,7 @@ window.liveBackend = (function () {
       archived: Boolean(contact.archived),
       muted: Boolean(contact.muted),
       blocked: Boolean(contact.blocked),
+      is_channel: Boolean(contact.isChannel),
       pinned_message_id: contact.pinned || null
     };
     const { error } = await client.from('contacts').update(row).eq('id', contact.id).eq('owner_id', uid());
@@ -889,10 +999,121 @@ window.liveBackend = (function () {
     if (error) console.warn('deleteContact', error);
   }
 
+  // ---------- Каналы (как в Telegram) ----------
+  async function createChannel(title, username, description, isPublic, avatar) {
+    if (!isReady()) return { ok: false, error: 'Supabase не подключён' };
+    const { data: convId, error } = await client.rpc('create_channel', {
+      p_title: title,
+      p_username: username || '',
+      p_description: description || '',
+      p_is_public: isPublic !== false,
+      p_avatar: avatar || null
+    });
+    if (error) return { ok: false, error: translateError(error.message) };
+    const safeUser = String(username || '').replace(/^@+/, '').toLowerCase();
+    const contact = {
+      id: newId(),
+      conversationId: convId,
+      peerId: null,
+      name: title,
+      phone: 'Channel',
+      username: safeUser,
+      avatar: avatar || defaultGroupAvatar,
+      status: 'online',
+      role: 'Channel',
+      bio: description || '',
+      isGroup: true,
+      isChannel: true,
+      channelOwner: true,
+      channelPublic: isPublic !== false,
+      subscribers: 1,
+      members: [myProfile.name],
+      admin: myProfile.name
+    };
+    const row = {
+      id: contact.id,
+      owner_id: uid(),
+      conversation_id: convId,
+      peer_id: null,
+      name: contact.name,
+      phone: contact.phone,
+      username: contact.username,
+      avatar: contact.avatar,
+      status: contact.status,
+      role: contact.role,
+      bio: contact.bio,
+      is_group: true,
+      is_channel: true,
+      members: contact.members,
+      admin: myProfile.name,
+      archived: false, muted: false, blocked: false
+    };
+    const { error: insertError } = await client.from('contacts').insert(row);
+    if (insertError) return { ok: false, error: translateError(insertError.message) };
+    return { ok: true, contact, conversationId: convId };
+  }
+
+  async function updateChannel(convId, title, description, isPublic) {
+    if (!isReady()) return { ok: false, error: 'Supabase не подключён' };
+    const { error } = await client.rpc('update_channel', {
+      p_id: convId, p_title: title, p_description: description || '', p_is_public: isPublic !== false
+    });
+    if (error) return { ok: false, error: translateError(error.message) };
+    return { ok: true };
+  }
+
+  async function deleteChannel(convId) {
+    if (!isReady()) return { ok: false, error: 'Supabase не подключён' };
+    const { error } = await client.rpc('delete_channel', { p_id: convId });
+    if (error) return { ok: false, error: translateError(error.message) };
+    return { ok: true };
+  }
+
+  async function searchChannels(query) {
+    if (!isReady()) return { ok: false, error: 'Supabase не подключён', channels: [] };
+    const { data, error } = await client.rpc('search_public_channels', { p_query: query || '' });
+    if (error) return { ok: false, error: translateError(error.message), channels: [] };
+    return { ok: true, channels: data || [] };
+  }
+
+  async function joinChannel(convId) {
+    if (!isReady()) return { ok: false, error: 'Supabase не подключён' };
+    const { error } = await client.rpc('join_channel', { p_id: convId });
+    if (error) return { ok: false, error: translateError(error.message) };
+    return { ok: true };
+  }
+
+  async function leaveChannel(convId) {
+    if (!isReady()) return { ok: false, error: 'Supabase не подключён' };
+    const { error } = await client.rpc('leave_channel', { p_id: convId });
+    if (error) return { ok: false, error: translateError(error.message) };
+    return { ok: true };
+  }
+
+  // ---------- «Удалить у себя» и «Очистить историю» ----------
+  async function hideMessageForMe(messageId) {
+    if (!isReady() || !messageId) return { ok: false };
+    const { error } = await client.rpc('hide_message_for_me', { p_message: messageId });
+    if (error) { console.warn('hideMessageForMe', error); return { ok: false, error: translateError(error.message) }; }
+    return { ok: true };
+  }
+
+  async function hideConversationMessages(convId) {
+    if (!isReady() || !convId) return { ok: false };
+    const { error } = await client.rpc('hide_conversation_messages', { p_conversation: convId });
+    if (error) { console.warn('hideConversationMessages', error); return { ok: false, error: translateError(error.message) }; }
+    return { ok: true };
+  }
+
   function enqueueMessage(contactId, msgObj) {
     if (typeof threads === 'undefined') return;
     if (typeof blockedContacts !== 'undefined' && blockedContacts.has(contactId)) {
       showToast('Вы заблокировали этого пользователя. Разблокируйте его в профиле, чтобы писать.');
+      return;
+    }
+    const guardContact = (typeof contacts !== 'undefined') ? contacts.find(c => c.id === contactId) : null;
+    if (guardContact && guardContact.isChannel && !guardContact.channelOwner) {
+      showToast('Публиковать сообщения могут только администраторы канала.');
       return;
     }
     if (!threads[contactId]) threads[contactId] = [];
@@ -972,8 +1193,10 @@ window.liveBackend = (function () {
     if (!isReady() || !contact || !contact.conversationId) return;
     contact.messagesRead = true;
     // В режиме «Невидимка» не сообщаем собеседнику, что его сообщения
-    // прочитаны: не выставляем read=true в базе.
+    // прочитаны: не выставляем read=true в базе. Настройка «Отчёты о прочтении»
+    // работает так же.
     if (typeof myProfile !== 'undefined' && myProfile && myProfile.status === 'invisible') return;
+    if (typeof appSettings !== 'undefined' && appSettings && appSettings.readReceipts === false) return;
     const { error } = await client.from('messages').update({ read: true })
       .eq('conversation_id', contact.conversationId).neq('sender_id', uid());
     if (error) console.warn('markRead', error);
@@ -1053,6 +1276,15 @@ window.liveBackend = (function () {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversation_members', filter: 'user_id=eq.' + me }, () => {
         scheduleReload();
       })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'conversation_members', filter: 'user_id=eq.' + me }, () => {
+        scheduleReload();
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, () => {
+        scheduleReload();
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_deletions', filter: 'user_id=eq.' + me }, payload => {
+        handleHiddenForMe(payload.new && payload.new.message_id);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, () => {
         loadStories().then(() => { if (typeof renderStories === 'function') renderStories(); }).catch(() => { });
       })
@@ -1103,8 +1335,27 @@ window.liveBackend = (function () {
     if (typeof selectedMsgs !== 'undefined') selectedMsgs.delete(id);
   }
 
+  // Сообщение скрыто у текущего пользователя (на другом устройстве или после
+  // «Удалить у себя» / «Очистить историю»): убираем его из открытого чата.
+  function handleHiddenForMe(messageId) {
+    if (!messageId) return;
+    if (typeof hiddenMessages !== 'undefined') hiddenMessages.add(messageId);
+    if (typeof threads === 'undefined') return;
+    Object.keys(threads).forEach(contactId => {
+      const list = threads[contactId];
+      if (!Array.isArray(list)) return;
+      const idx = list.findIndex(m => m.id === messageId);
+      if (idx >= 0) {
+        list.splice(idx, 1);
+        if (typeof renderChat === 'function' && typeof activeId !== 'undefined' && activeId === contactId) renderChat();
+        if (typeof renderContacts === 'function') renderContacts();
+      }
+    });
+  }
+
   function handleIncoming(row, isUpdate) {
     if (!row || typeof contacts === 'undefined' || typeof threads === 'undefined') return;
+    if (typeof hiddenMessages !== 'undefined' && hiddenMessages.has(row.id)) return;
     const contact = contacts.find(c => c.conversationId === row.conversation_id);
     if (!contact) { scheduleReload(); return; }
     if (!threads[contact.id]) threads[contact.id] = [];
@@ -1125,6 +1376,9 @@ window.liveBackend = (function () {
       if (incoming.who === 'them') {
         if (typeof mutedContacts === 'undefined' || !mutedContacts.has(contact.id)) {
           if (typeof playIncomingSound === 'function') playIncomingSound();
+          try {
+            if (typeof appSettings !== 'undefined' && appSettings && appSettings.notifVibration !== false && navigator.vibrate) navigator.vibrate(60);
+          } catch (e) { }
         }
         if (typeof unreadCounts !== 'undefined' && activeId !== contact.id) {
           unreadCounts[contact.id] = (unreadCounts[contact.id] || 0) + 1;
@@ -1152,11 +1406,20 @@ window.liveBackend = (function () {
     applyProfile,
     mapProfile,
     updateProfile,
+    sendHeartbeat,
     findProfile,
     loadAppData,
     loadStories,
     addContact,
     createGroup,
+    createChannel,
+    updateChannel,
+    deleteChannel,
+    searchChannels,
+    joinChannel,
+    leaveChannel,
+    hideMessageForMe,
+    hideConversationMessages,
     updateContact,
     deleteContact,
     enqueueMessage,

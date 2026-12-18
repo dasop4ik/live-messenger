@@ -8,9 +8,14 @@
         const isArchived = archivedContacts.has(c.id);
         if (folder === 'archive') { if (!isArchived) return false; }
         else if (isArchived) return false;
-        if (folder === 'groups' && !c.isGroup) return false;
+        if (folder === 'groups' && (!c.isGroup || c.isChannel)) return false;
+        if (folder === 'channels' && !c.isChannel) return false;
         if (folder === 'private' && c.isGroup) return false;
         if (folder === 'unread' && !(unreadCounts[c.id] > 0)) return false;
+        if (folder === 'channels' && q) {
+          const matchCh = (c.name || '').toLowerCase().includes(q) || (c.username || '').toLowerCase().includes(q);
+          if (!matchCh) return false;
+        }
         if (!q) return true;
         if (c.isSaved) return 'избранное сохранённые заметки saved'.includes(q);
         const matchName = (c.name || '').toLowerCase().includes(q);
@@ -33,6 +38,7 @@
         empty.textContent = folder === 'archive' ? 'Архив пуст'
           : folder === 'unread' ? 'Нет непрочитанных чатов'
           : folder === 'groups' ? 'Нет групповых чатов'
+          : folder === 'channels' ? 'Вы ещё не подписаны на каналы. Нажмите «Канал», чтобы создать или найти публичный канал.'
           : folder === 'private' ? 'Нет личных чатов'
           : 'Ничего не найдено';
         contactListEl.appendChild(empty);
@@ -44,7 +50,8 @@
         let pt = c.phone || 'Hidden';
         let ah = renderAvatar(c.avatar);
         // Кружок статуса — маленький, на аватаре (как в Telegram).
-        const presence = (!c.isGroup && !c.isSaved) ? getPresenceDotHtml(c.status, true) : '';
+        // Показывает реальное присутствие: в сети / отошёл / был(а) в сети …
+        const presence = (!c.isGroup && !c.isSaved) ? getPresenceDotHtml(c.status, true, c.lastSeen, c.lastSeenVisibility) : '';
 
         let badgeHtml = '';
         if (unreadCounts[c.id] > 0) {
@@ -52,15 +59,26 @@
         }
         const pinned = isPinnedChat(c);
 
-        const subline = c.isSaved
-          ? 'Заметки и сохранённые сообщения'
-          : (c.username ? `@${c.username} · ${pt}` : `${ic('phone')} ${pt}`);
+        let subline;
+        if (c.isSaved) subline = 'Заметки и сохранённые сообщения';
+        else if (c.isChannel) {
+          const subs = c.subscribers || (c.members || []).length || 0;
+          subline = `Канал · ${subs} ${pluralRu(subs, ['подписчик', 'подписчика', 'подписчиков'])}`;
+        } else if (c.isGroup) {
+          const cnt = (c.members || []).length;
+          subline = `Группа · ${cnt} ${pluralRu(cnt, ['участник', 'участника', 'участников'])}`;
+        } else {
+          const stText = getStatusText(c.status, true, c.lastSeen, c.lastSeenVisibility);
+          subline = (c.customStatus || '').trim() || stText;
+        }
 
         const pinBtnHtml = `<div class="pin-contact-btn${pinned ? ' active' : ''}" title="${pinned ? 'Открепить чат' : 'Закрепить чат'}">${ic('pin')}</div>`;
         const actionsHtml = c.isSaved
           ? `<div class="contact-actions">${pinBtnHtml}</div>`
           : `<div class="contact-actions">${pinBtnHtml}<div class="edit-contact-btn" title="Изменить">${ic('edit')}</div><div class="delete-btn" title="Удалить">${ic('trash')}</div></div>`;
-        const namePrefix = c.isSaved ? `${ic('bookmarkFill')} ` : (pinned ? `${ic('pin')} ` : '');
+        const namePrefix = c.isSaved
+          ? `${ic('bookmarkFill')} `
+          : `${c.isChannel ? ic('megaphone') + ' ' : ''}${pinned ? `${ic('pin')} ` : ''}`;
 
         div.innerHTML = `<div class="contact-avatar-wrap"><div class="contact-avatar-container" onclick="event.stopPropagation(); openFullProfile('${c.id}')">${ah}</div>${presence}</div><div class="contact-info" onclick="event.stopPropagation(); selectContact('${c.id}')"><div class="contact-name">${namePrefix}${c.name} ${badgeHtml}</div><div class="contact-phone">${subline}</div></div>${actionsHtml}`;
 
@@ -86,7 +104,8 @@
       contactProfilePopup.classList.remove('active');
       if (typeof restoreDraft === 'function') restoreDraft(id);
       const c = contacts.find(x => x.id === id);
-      if (c && threads[id]) threads[id].forEach(m => { if (m.who === 'them') m.read = true; });
+      const canSendReceipts = typeof appSettings === 'undefined' || !appSettings || appSettings.readReceipts !== false;
+      if (c && threads[id] && canSendReceipts) threads[id].forEach(m => { if (m.who === 'them') m.read = true; });
       if (c) liveBackend.markRead(c);
       renderContacts();
       renderChat();
@@ -167,23 +186,34 @@
       document.getElementById('up-name').textContent = c.name || 'Без имени';
 
       const usernameEl = document.getElementById('up-username');
-      if (c.isGroup) {
+      if (c.isChannel) {
+        usernameEl.textContent = c.username ? '@' + c.username + ' · канал' : 'Канал';
+      } else if (c.isGroup) {
         usernameEl.textContent = 'Групповой чат';
       } else {
         usernameEl.textContent = c.username ? '@' + c.username : '';
       }
 
       const statusEl = document.getElementById('up-status');
-      if (c.isGroup) {
+      const chanSubs = c.subscribers || (c.members || []).length || 0;
+      if (c.isChannel) {
+        statusEl.textContent = `Канал · ${chanSubs} ${pluralRu(chanSubs, ['подписчик', 'подписчика', 'подписчиков'])}`;
+      } else if (c.isGroup) {
         statusEl.textContent = `Участников: ${(c.members || []).length}`;
       } else if (c.isSaved) {
         statusEl.textContent = 'Заметки';
       } else {
-        statusEl.textContent = getStatusText(c.status, true);
+        statusEl.textContent = getStatusText(c.status, true, c.lastSeen, c.lastSeenVisibility);
       }
 
       const rows = [];
-      if (c.isGroup) {
+      if (c.isChannel) {
+        rows.push(['Тип', c.channelPublic === false ? 'Частный канал' : 'Публичный канал']);
+        if (c.username) rows.push(['Username', '@' + c.username]);
+        rows.push(['Подписчики', String(chanSubs)]);
+        rows.push(['Владелец', c.admin || '—']);
+        if (c.bio) rows.push(['Описание', c.bio]);
+      } else if (c.isGroup) {
         rows.push(['Тип', 'Групповой чат']);
         rows.push(['Админ', c.admin || '—']);
         rows.push(['Участники', (c.members || []).join(', ') || '—']);
@@ -191,7 +221,9 @@
         if (c.phone) rows.push(['Телефон', c.phone]);
         if (c.username) rows.push(['Username', '@' + c.username]);
         if (c.isSaved) rows.push(['Статус', 'Заметки']);
-        else rows.push(['Статус', getStatusText(c.status, true)]);
+        else rows.push(['Статус', getStatusText(c.status, true, c.lastSeen, c.lastSeenVisibility)]);
+        if (c.customStatus) rows.push(['Свой статус', c.customStatus]);
+        if (c.birthday) rows.push(['День рождения', formatBirthday(c.birthday)]);
         if (c.bio) rows.push(['О себе', c.bio]);
       }
       document.getElementById('up-rows').innerHTML = rows.map(([label, value]) =>

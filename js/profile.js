@@ -15,12 +15,28 @@
       if (accPhone) accPhone.textContent = myProfile.phone;
       const accUser = document.getElementById('tg-acc-username');
       if (accUser) accUser.textContent = '@' + myProfile.username;
+      const accCustom = document.getElementById('tg-acc-custom');
+      if (accCustom) accCustom.textContent = (myProfile.customStatus || '').trim() || '—';
+      const accBirthday = document.getElementById('tg-acc-birthday');
+      if (accBirthday) accBirthday.textContent = myProfile.birthday && typeof formatBirthday === 'function' ? formatBirthday(myProfile.birthday) : '—';
       const myStory = document.getElementById('my-story-avatar');
       if (myStory) myStory.innerHTML = renderAvatar(myProfile.avatar);
       const viewStatus = document.getElementById('view-status');
       if (viewStatus && typeof getStatusText === 'function') viewStatus.textContent = getStatusText(myProfile.status);
       const moodEl = document.getElementById('display-my-mood');
-      if (moodEl && typeof getStatusText === 'function') moodEl.textContent = getStatusText(myProfile.status);
+      if (moodEl) {
+        const cs = (myProfile.customStatus || '').trim();
+        moodEl.textContent = cs || (typeof getStatusText === 'function' ? getStatusText(myProfile.status) : '');
+        moodEl.title = 'Нажмите на точку статуса, чтобы сменить статус';
+      }
+      const viewCustom = document.getElementById('view-custom-status');
+      if (viewCustom) viewCustom.textContent = (myProfile.customStatus || '').trim() || '—';
+      const viewBirthday = document.getElementById('view-birthday');
+      if (viewBirthday) viewBirthday.textContent = myProfile.birthday && typeof formatBirthday === 'function' ? formatBirthday(myProfile.birthday) : '—';
+      const editCustom = document.getElementById('edit-custom-status');
+      if (editCustom && document.activeElement !== editCustom) editCustom.value = myProfile.customStatus || '';
+      const editBirthday = document.getElementById('edit-birthday');
+      if (editBirthday && document.activeElement !== editBirthday) editBirthday.value = myProfile.birthday || '';
     }
 
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -44,7 +60,8 @@
       liveBackend.updateProfile({status: status});
       const dot = document.getElementById('my-status-dot');
       if (dot) {dot.className = `my-status-dot ${status}`; dot.title = getStatusText(status); void dot.offsetWidth; dot.classList.add('pop'); setTimeout(() => dot.classList.remove('pop'), 500);}
-      document.getElementById('display-my-mood').textContent = getStatusText(status);
+      const moodNow = document.getElementById('display-my-mood');
+      if (moodNow) moodNow.textContent = (myProfile.customStatus || '').trim() || getStatusText(status);
       const viewStatus = document.getElementById('view-status');
       if (viewStatus) viewStatus.textContent = getStatusText(status);
       const statusSelect = document.getElementById('edit-status');

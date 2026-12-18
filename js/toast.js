@@ -64,6 +64,7 @@
         '<div class="tg-confirm-text" id="tg-confirm-text"></div>' +
         '<div class="tg-confirm-actions">' +
           '<button type="button" class="tg-confirm-btn" id="tg-confirm-cancel"></button>' +
+          '<button type="button" class="tg-confirm-btn" id="tg-confirm-alt" style="display:none;"></button>' +
           '<button type="button" class="tg-confirm-btn" id="tg-confirm-ok"></button>' +
         '</div>' +
       '</div>';
@@ -72,6 +73,7 @@
       if (e.target === overlay) closeTgConfirm(false);
     });
     overlay.querySelector('#tg-confirm-cancel').addEventListener('click', () => closeTgConfirm(false));
+    overlay.querySelector('#tg-confirm-alt').addEventListener('click', () => closeTgConfirm('alt'));
     overlay.querySelector('#tg-confirm-ok').addEventListener('click', () => closeTgConfirm(true));
     document.addEventListener('keydown', e => {
       if (!overlay.classList.contains('active')) return;
@@ -106,6 +108,17 @@
     cancelBtn.textContent = opts.cancelText || 'Отмена';
     okBtn.textContent = opts.okText || 'ОК';
     okBtn.classList.toggle('danger', !!opts.danger);
+    // Третья кнопка (например, «Удалить у меня» рядом с «Удалить у всех»).
+    const altBtn = document.getElementById('tg-confirm-alt');
+    if (altBtn) {
+      if (opts.altText) {
+        altBtn.textContent = opts.altText;
+        altBtn.classList.toggle('danger', opts.altDanger !== false);
+        altBtn.style.display = '';
+      } else {
+        altBtn.style.display = 'none';
+      }
+    }
     overlay.classList.add('active');
     setTimeout(() => { try { okBtn.focus({ preventScroll: true }); } catch (e) { } }, 30);
     return new Promise(resolve => { confirmResolve = resolve; });
