@@ -9,6 +9,18 @@
       return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     }
     function updateProfileDisplay() {
+      // Имя и основные данные профиля всегда синхронизируем с myProfile,
+      // чтобы ник не пропадал и не устаревал после смены статуса/профиля.
+      const myNameEl = document.getElementById('display-my-name');
+      if (myNameEl && myProfile.name) myNameEl.textContent = myProfile.name;
+      const viewName = document.getElementById('view-name');
+      if (viewName && myProfile.name) viewName.textContent = myProfile.name;
+      const viewUsername = document.getElementById('view-username');
+      if (viewUsername && myProfile.username) viewUsername.textContent = '@' + myProfile.username;
+      const viewPhone = document.getElementById('view-phone');
+      if (viewPhone) viewPhone.textContent = myProfile.phone || '';
+      const viewBio = document.getElementById('view-bio');
+      if (viewBio) viewBio.textContent = myProfile.bio || '';
       const ac = document.getElementById('my-avatar-display');
       if (ac) ac.innerHTML = `${renderAvatar(myProfile.avatar)}<div class="my-status-dot ${myProfile.status}" id="my-status-dot" onclick="toggleStatusMenu(event)" title="${getStatusText(myProfile.status)}"></div>`;
       const accPhone = document.getElementById('tg-acc-phone');

@@ -219,27 +219,58 @@ window.liveBackend = (function () {
     };
   }
 
+  // applyProfile вызывают и с «сырой» строкой из таблицы profiles, и с уже
+  // преобразованным объектом из mapProfile()/updateProfile()/signIn()/signUp().
+  // Приводим оба варианта к формату строки БД, иначе поля (имя, loginKey,
+  // приватность) затирались бы undefined — из-за этого пропадал ник.
+  function normalizeProfileRow(row) {
+    if (!row || typeof row !== 'object') return null;
+    if (Object.prototype.hasOwnProperty.call(row, 'display_name') ||
+        Object.prototype.hasOwnProperty.call(row, 'login_key')) {
+      return row;
+    }
+    return {
+      id: row.id,
+      login_key: row.loginKey !== undefined ? row.loginKey : row.login_key,
+      username: row.username,
+      display_name: row.name || row.displayName || row.display_name || row.username,
+      phone: row.phone,
+      avatar: row.avatar,
+      role: row.role,
+      bio: row.bio,
+      status: row.status,
+      phone_visibility: row.phoneVisibility,
+      avatar_visibility: row.avatarVisibility,
+      last_seen_visibility: row.lastSeenVisibility,
+      who_can_message: row.whoCanMessage,
+      custom_status: row.customStatus,
+      birthday: row.birthday,
+      last_seen: row.lastSeen ? new Date(row.lastSeen).toISOString() : null,
+      last_username_change: row.lastUsernameChange
+    };
+  }
+
   function applyProfile(row) {
-    currentProfile = typeof row === 'string' ? null : row;
+    currentProfile = normalizeProfileRow(row);
     const p = mapProfile(currentProfile);
     if (!p || typeof myProfile === 'undefined') return p;
-    myProfile.id = p.id;
-    myProfile.loginKey = p.loginKey;
-    myProfile.username = p.username;
-    myProfile.name = p.name;
-    myProfile.phone = p.phone;
-    myProfile.avatar = p.avatar;
-    myProfile.role = p.role;
-    myProfile.bio = p.bio;
-    myProfile.status = p.status;
-    myProfile.phoneVisibility = p.phoneVisibility;
-    myProfile.avatarVisibility = p.avatarVisibility;
-    myProfile.lastSeenVisibility = p.lastSeenVisibility;
-    myProfile.whoCanMessage = p.whoCanMessage;
-    myProfile.customStatus = p.customStatus;
-    myProfile.birthday = p.birthday;
+    myProfile.id = p.id || myProfile.id;
+    if (p.loginKey !== undefined) myProfile.loginKey = p.loginKey;
+    if (p.username) myProfile.username = p.username;
+    if (p.name) myProfile.name = p.name;
+    if (p.phone) myProfile.phone = p.phone;
+    if (p.avatar) myProfile.avatar = p.avatar;
+    if (p.role) myProfile.role = p.role;
+    if (p.bio !== undefined) myProfile.bio = p.bio;
+    if (p.status) myProfile.status = p.status;
+    if (p.phoneVisibility !== undefined) myProfile.phoneVisibility = p.phoneVisibility;
+    if (p.avatarVisibility !== undefined) myProfile.avatarVisibility = p.avatarVisibility;
+    if (p.lastSeenVisibility !== undefined) myProfile.lastSeenVisibility = p.lastSeenVisibility;
+    if (p.whoCanMessage !== undefined) myProfile.whoCanMessage = p.whoCanMessage;
+    if (p.customStatus !== undefined) myProfile.customStatus = p.customStatus;
+    if (p.birthday !== undefined) myProfile.birthday = p.birthday;
     myProfile.lastSeen = p.lastSeen || Date.now();
-    myProfile.lastUsernameChange = p.lastUsernameChange;
+    if (p.lastUsernameChange !== undefined) myProfile.lastUsernameChange = p.lastUsernameChange;
     return p;
   }
 
@@ -359,6 +390,8 @@ window.liveBackend = (function () {
     } catch (e) {
       console.warn('loadAppData after signUp', e);
     }
+    try { subscribe(); } catch (e) { console.warn('subscribe', e); }
+    try { subscribeTyping(); } catch (e) { console.warn('subscribeTyping', e); }
     return { ok: true, profile: mapProfile(profile) };
   }
 
@@ -430,6 +463,10 @@ window.liveBackend = (function () {
     } catch (e) {
       console.warn('loadAppData after signIn', e);
     }
+    // Подписка на Realtime сразу после входа по паролю (а не только после
+    // восстановления сессии), иначе новые сообщения и профили не приходят.
+    try { subscribe(); } catch (e) { console.warn('subscribe', e); }
+    try { subscribeTyping(); } catch (e) { console.warn('subscribeTyping', e); }
     return { ok: true, profile: mapProfile(profile) };
   }
 
@@ -487,8 +524,9 @@ window.liveBackend = (function () {
   }
 
   async function signOut() {
-    if (channel && client) { client.removeChannel(channel); channel = null; }
-    if (typingChannel && client) { client.removeChannel(typingChannel); typingChannel = null; }
+    if (subscribeRetryTimer) { clearTimeout(subscribeRetryTimer); subscribeRetryTimer = null; }
+    if (channel && client) { const oldCh = channel; channel = null; try { client.removeChannel(oldCh); } catch (e) { } }
+    if (typingChannel && client) { const oldTyping = typingChannel; typingChannel = null; try { client.removeChannel(oldTyping); } catch (e) { } }
     lastTypingAt = 0;
     authSession = null;
     currentProfile = null;
@@ -610,9 +648,9 @@ window.liveBackend = (function () {
       r.role = 'Channel';
       r.status = 'online';
       r.admin = ownerProfile ? (ownerProfile.display_name || ownerProfile.username || '') : (r.admin || '');
-      if (!Array.isArray(r.members) || !r.members.length) {
-        r.members = mem.map(m => (profilesById[m.user_id] || {}).display_name || (profilesById[m.user_id] || {}).username || 'User');
-      }
+      // Список подписчиков всегда берём из conversation_members: он меняется
+      // при вступлении/выходе из канала, а снимок в contacts устаревает.
+      r.members = mem.map(m => (profilesById[m.user_id] || {}).display_name || (profilesById[m.user_id] || {}).username || 'User');
     };
 
     // Скрытые «удалить у меня» сообщения (таблица message_deletions).
@@ -684,9 +722,11 @@ window.liveBackend = (function () {
           conversation_id: conv.id,
           peer_id: peer.id,
           name: peer.display_name || peer.username || 'User',
-          phone: peer.phone || '',
+          phone: peer.phone_visibility === 'nobody' ? '' : (peer.phone || ''),
           username: peer.username || '',
-          avatar: peer.avatar || (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : null),
+          avatar: peer.avatar_visibility === 'nobody'
+            ? (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : null)
+            : (peer.avatar || (typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : null)),
           status: peer.status || 'online',
           role: peer.role || 'User',
           bio: peer.bio || '',
@@ -827,21 +867,25 @@ window.liveBackend = (function () {
   function applyPeerProfile(p) {
     if (!p || !p.id || typeof contacts === 'undefined') return;
     let changed = false;
+    let profileChanged = false;
     let storiesChanged = false;
     let presenceChanged = false;
     contacts.forEach(c => {
       if (c.isGroup || c.peerId !== p.id) return;
-      const assign = (key, val) => {
+      const assign = (key, val, isProfileField) => {
         if (val === undefined || c[key] === val) return;
         c[key] = val; changed = true;
+        if (isProfileField !== false) profileChanged = true;
       };
-      if (p.display_name && c.name !== p.display_name) { c.name = p.display_name; changed = true; storiesChanged = true; }
+      if (p.display_name && c.name !== p.display_name) { c.name = p.display_name; changed = true; profileChanged = true; storiesChanged = true; }
       assign('username', p.username || '');
       if (p.phone !== undefined) assign('phone', p.phone_visibility === 'nobody' ? '' : (p.phone || ''));
-      if (p.avatar_visibility !== 'nobody' && p.avatar) { if (c.avatar !== p.avatar) { c.avatar = p.avatar; changed = true; storiesChanged = true; } }
-      else if (p.avatar_visibility === 'nobody') {
+      if (p.avatar_visibility !== 'nobody' && p.avatar) {
+        if (c.avatar !== p.avatar) { c.avatar = p.avatar; changed = true; profileChanged = true; storiesChanged = true; }
+      } else {
+        // Аватар скрыт приватностью или удалён — показываем стандартный.
         const def = typeof defaultAvatarUrl !== 'undefined' ? defaultAvatarUrl : c.avatar;
-        if (c.avatar !== def) { c.avatar = def; changed = true; }
+        if (c.avatar !== def) { c.avatar = def; changed = true; profileChanged = true; storiesChanged = true; }
       }
       if (p.status) assign('status', p.status);
       if (p.bio !== undefined) assign('bio', p.bio || '');
@@ -856,10 +900,14 @@ window.liveBackend = (function () {
       if (p.birthday !== undefined) assign('birthday', p.birthday || '');
     });
     if (!changed) return;
-    // Шапку открытого чата обновляем точечно, без полной перерисовки сообщений.
-    if (presenceChanged && typeof updateChatHeaderPresence === 'function') {
-      const cc = typeof activeId !== 'undefined' ? contacts.find(x => x.id === activeId) : null;
-      if (cc && cc.peerId === p.id && !cc.isGroup && !cc.isSaved) updateChatHeaderPresence();
+    // Открытый чат с этим пользователем: обновляем шапку (имя, аватар, статус).
+    // Если изменился только heartbeat — точечно обновляем статус, не трогая сообщения.
+    const cc = typeof activeId !== 'undefined' ? contacts.find(x => x.id === activeId) : null;
+    const activeIsPeer = !!(cc && cc.peerId === p.id && !cc.isGroup && !cc.isSaved);
+    if (activeIsPeer && profileChanged && typeof renderChat === 'function') {
+      renderChat();
+    } else if (activeIsPeer && presenceChanged && typeof updateChatHeaderPresence === 'function') {
+      updateChatHeaderPresence();
     }
     if (typeof renderContacts === 'function') renderContacts();
     if (storiesChanged) {
@@ -887,9 +935,9 @@ window.liveBackend = (function () {
       conversationId: convId,
       peerId: found.id,
       name: found.name,
-      phone: found.phone || phoneOrUsername,
+      phone: found.phoneVisibility === 'nobody' ? '' : (found.phone || phoneOrUsername),
       username: found.username || '',
-      avatar: found.avatar || defaultAvatarUrl,
+      avatar: found.avatarVisibility === 'nobody' ? defaultAvatarUrl : (found.avatar || defaultAvatarUrl),
       status: found.status || 'online',
       role: found.role || 'User',
       bio: found.bio || '',
@@ -918,7 +966,16 @@ window.liveBackend = (function () {
       admin: null
     };
     const { error } = await client.from('contacts').insert(row);
-    if (error) return { ok: false, error: translateError(error.message) };
+    if (error) {
+      // Контакт уже мог быть создан автоматически (например, собеседник
+      // добавил нас первым, и realtime-событие успело создать запись).
+      if (error.code === '23505' || error.status === 409) {
+        try { await loadAppData(); } catch (e) { console.warn('loadAppData after duplicate contact', e); }
+        const existing = contacts.find(c => c.peerId === found.id && !c.isGroup);
+        if (existing) return { ok: true, contact: existing, existing: true };
+      }
+      return { ok: false, error: translateError(error.message) };
+    }
     return { ok: true, contact };
   }
 
@@ -1256,11 +1313,17 @@ window.liveBackend = (function () {
     }, 400);
   }
 
+  let subscribeRetryTimer = null;
+
   function subscribe() {
     if (!client || !isReady()) return;
-    if (channel) { client.removeChannel(channel); channel = null; }
+    // Повторный вызов (например, после signIn → afterLogin) не должен
+    // пересоздавать уже работающий канал и терять события.
+    if (channel) return;
     const me = uid();
-    channel = client.channel('live-messenger-' + me)
+    const ch = client.channel('live-messenger-' + me);
+    channel = ch;
+    ch
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
         handleIncoming(payload.new, false);
       })
@@ -1273,10 +1336,13 @@ window.liveBackend = (function () {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'contacts', filter: 'owner_id=eq.' + me }, () => {
         scheduleReload();
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversation_members', filter: 'user_id=eq.' + me }, () => {
+      // Без фильтра по user_id: так владелец канала/участники группы узнают
+      // о новых подписчиках и изменениях состава в реальном времени (RLS
+      // всё равно отдаёт только участникам тех же диалогов).
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversation_members' }, () => {
         scheduleReload();
       })
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'conversation_members', filter: 'user_id=eq.' + me }, () => {
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'conversation_members' }, () => {
         scheduleReload();
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, () => {
@@ -1291,7 +1357,22 @@ window.liveBackend = (function () {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, payload => {
         applyPeerProfile(payload.new);
       })
-      .subscribe();
+      .subscribe(status => {
+        if (channel !== ch) return;
+        if (status === 'SUBSCRIBED') return;
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          // Канал мог отвалиться при обрыве сети — переподключаемся, чтобы
+          // входящие сообщения и обновления профилей не терялись навсегда.
+          console.warn('Realtime channel:', status, '— переподключение');
+          channel = null;
+          try { client.removeChannel(ch); } catch (e) { }
+          if (subscribeRetryTimer) clearTimeout(subscribeRetryTimer);
+          subscribeRetryTimer = setTimeout(() => {
+            subscribeRetryTimer = null;
+            if (isReady()) { subscribe(); subscribeTyping(); }
+          }, 2500);
+        }
+      });
   }
 
   // Индикатор «печатает…» через публичный broadcast-канал.
